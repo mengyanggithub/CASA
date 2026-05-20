@@ -52,6 +52,10 @@ Codex 不可以：
 - 实现不变量：`memory/code_invariants.md`
 - 重启前 CASA 历史经验：`memory/legacy_casa_summary.md`
 
+## 代码目录
+
+主代码目录在 `verl_sql/` 下。CASA 相关实验的配置、脚本和代码修改，优先放在对应的 VERL 训练、rollout、算法模块附近；除非实验文档里明确要求放到其他位置。
+
 ## 命名规则
 
 使用稳定 ID：
