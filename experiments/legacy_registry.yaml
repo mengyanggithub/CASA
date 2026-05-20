@@ -1,0 +1,16 @@
+legacy_registry_version: 1.1-audited
+language: zh-CN
+purpose: 把旧 Casa-v... 名称映射为可理解的历史条目。当前只有占位信息，等待用户补充旧实验细节。
+legacy_family:
+  canonical_id: CASA-v0-legacy
+  status: archived
+  summary_file: memory/legacy_casa_summary.md
+known_legacy_aliases:
+- alias: Casa-v1
+  current_mapping: 待用户补充；可能是旧 baseline 或旧方法线。不要映射到新 CASA-v1。
+- alias: Casa-v2
+  current_mapping: 待用户补充；可能是旧重开方法线。不要映射到新 CASA-v2。
+unmapped_items: []
+notes:
+- 不要把旧 alias 直接复用为新 active experiment id。
+- 如果旧结果被重新引用，必须记录其来源、可信度和是否可能存在实现 / eval 错误。

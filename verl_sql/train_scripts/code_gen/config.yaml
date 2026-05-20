@@ -1,0 +1,6 @@
+working_dir: "."
+pip:
+  - mbridge==0.15.1
+
+env_vars:
+  PYTHONPATH: "${PYTHONPATH:-}:/opt/tiger/sophon_reward/"

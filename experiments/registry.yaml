@@ -1,0 +1,140 @@
+registry_version: 3.0-revised-final-initialized
+language: zh-CN
+notes: 字段名和状态枚举保留英文，便于 Codex / 脚本读取；说明文字使用中文。
+current:
+  active_family: CASA-v1
+  current_best_run: null
+  current_baseline_run: null
+  next_experiment: CASA-v1_E000
+families:
+  CASA-v0-legacy:
+    status: archived
+    type: legacy
+    summary_file: experiments/families/CASA-v0-legacy.md
+    description: 重新开始前的旧 CASA 实验集合；只作为历史背景，不作为 active 实验主线。
+  CASA-v1:
+    status: active
+    type: method_family
+    summary_file: experiments/families/CASA-v1.md
+    source_file: references/CASA_New_Idea_decoupled_revised_final.md
+    decomposition_file: references/CASA_complexity_decomposition_checked.md
+    legacy_source_file: references/CASA_New_Idea_decoupled.md
+    parent_family: CASA-v0-legacy
+    parent_commit: null
+    method_summary: Counterfactual Alignment for Stale-policy Adaptation：控制 proposed actor update 是否在 fixed stale batch 上继续放大 behavior-current drift。
+    primary_hypothesis: 如果原始 actor update 与 stale drift direction 正对齐并超过 budget，则该 update 会放大 behavior-current drift；约束这种 alignment 能提升 high-staleness 稳定性。
+    active_experiments:
+    - CASA-v1_E000
+    - CASA-v1_E001
+    - CASA-v1_E002
+    - CASA-v1_E003
+    deferred_experiments:
+    - CASA-v1_E004
+    - CASA-v1_E005
+    frozen_reason: null
+experiments:
+  CASA-v1_E000:
+    family_id: CASA-v1
+    title: Baseline reconstruction / baseline anchoring
+    status: planned
+    layer: baseline
+    plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
+    hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
+    code_changes: []
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v1_E001:
+    family_id: CASA-v1
+    title: Staleness alignment diagnostic, no projection
+    status: planned
+    layer: diagnostic
+    plan_file: experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
+    hypothesis: 不启用 projection 时，m_B(u_0) / alignment 能解释 KL spike、ratio tail 或 validation dip。
+    code_changes:
+    - CCL-001
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v1_E002:
+    family_id: CASA-v1
+    title: CASA-minimal projection smoke / proof-of-concept
+    status: planned
+    layer: CASA-minimal
+    plan_file: experiments/plans/CASA-v1_E002_casa_minimal_projection.md
+    hypothesis: 最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。
+    code_changes:
+    - CCL-002
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v1_E003:
+    family_id: CASA-v1
+    title: CASA-default layer MVP
+    status: planned
+    layer: CASA-default
+    plan_file: experiments/plans/CASA-v1_E003_casa_default_layer_mvp.md
+    hypothesis: default CASA-layer 相对 minimal / baseline 改善 stability-performance trade-off，且 throughput regression 可接受。
+    code_changes:
+    - CCL-003
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v1_E004:
+    family_id: CASA-v1
+    title: Enhanced risk controller ablation
+    status: deferred
+    layer: CASA-enhanced
+    plan_file: experiments/plans/CASA-v1_E004_risk_controller_ablation.md
+    hypothesis: Omega_B、log1p、local/global layer budget 和 strict branch variants 的贡献需要在 default layer 之后单独消融。
+    code_changes: []
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v1_E005:
+    family_id: CASA-v1
+    title: System extensions / appendix
+    status: deferred
+    layer: CASA-system
+    plan_file: experiments/plans/CASA-v1_E005_system_extensions.md
+    hypothesis: CASA-k、multi-version top-k constraints 和 active-set small QP 是 system / appendix extension，不继承 exact per-step fixed-batch projection guarantee。
+    code_changes: []
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+code_changes:
+  CCL-001:
+    status: planned
+    experiment_id: CASA-v1_E001
+    summary: 增加 staleness alignment 诊断日志，不启用 projection，不改变训练行为。
+    branch: null
+    commit: null
+    review_file: null
+    verified_by_runs: []
+  CCL-002:
+    status: planned
+    experiment_id: CASA-v1_E002
+    summary: 实现 CASA-minimal projection：Huberized K3 drift、post-optimizer delta、Euclidean/simple diagonal half-space projection、fixed 或 zero budget、strict denominator branch 和基础日志。
+    branch: null
+    commit: null
+    review_file: null
+    verified_by_runs: []
+  CCL-003:
+    status: planned
+    experiment_id: CASA-v1_E003
+    summary: 实现 CASA-default layer：Huberized K3、sqrt-Fisher-derived metric、risk-adaptive budget、post-optimizer CASA-layer、strict denominator branch 和完整诊断日志。
+    branch: null
+    commit: null
+    review_file: null
+    verified_by_runs: []
+runs: {}
+tags:
+  recommended_start_tag: baseline/CASA-v1-start
+  recommended_best_tag: null
+  recommended_freeze_tag: null

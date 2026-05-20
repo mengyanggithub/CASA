@@ -1,0 +1,91 @@
+{
+  "queue_version": "3.0-revised-final-initialized",
+  "language": "zh-CN",
+  "notes": "状态字段和 ID 保留英文枚举，以便 Codex / 脚本稳定读取；说明文字使用中文。",
+  "items": [
+    {
+      "priority": 1,
+      "experiment_id": "CASA-v1_E000",
+      "family_id": "CASA-v1",
+      "title": "Baseline reconstruction / baseline anchoring",
+      "status": "planned",
+      "hypothesis": "在实现 CASA 前，必须先固定 stale baseline、配置、commit、指标和日志口径，避免后续结果无法归因。",
+      "required_code_change": null,
+      "plan_file": "experiments/plans/CASA-v1_E000_baseline_reconstruction.md",
+      "manual_run_required": true,
+      "expected_information_gain": "建立后续所有 CASA 实验的比较锚点。",
+      "risk": "如果 baseline 不稳定或日志不足，后续 diagnostic / projection 实验可能无法解释。",
+      "stop_condition": "如果无法记录 baseline 的关键 metric、config、commit 和 seed，则暂停 CASA 实现，先补齐结果记录。"
+    },
+    {
+      "priority": 2,
+      "experiment_id": "CASA-v1_E001",
+      "family_id": "CASA-v1",
+      "title": "Staleness alignment diagnostic, no projection",
+      "status": "planned",
+      "hypothesis": "在不启用 projection 的情况下，m_B(u_0) / alignment 可以解释 KL spike、ratio tail 或 validation dip。",
+      "required_code_change": "CCL-001",
+      "plan_file": "experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md",
+      "manual_run_required": true,
+      "expected_information_gain": "验证 CASA 的核心 failure mode 是否成立，且不改变训练行为。",
+      "risk": "如果 drift proxy 噪声过大，可能导致诊断 inconclusive。",
+      "stop_condition": "如果 alignment 与 KL spike / validation dip 完全无关，则不应继续扩大 CASA projection 实验。"
+    },
+    {
+      "priority": 3,
+      "experiment_id": "CASA-v1_E002",
+      "family_id": "CASA-v1",
+      "title": "CASA-minimal projection smoke / proof-of-concept",
+      "status": "planned",
+      "hypothesis": "最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。",
+      "required_code_change": "CCL-002",
+      "plan_file": "experiments/plans/CASA-v1_E002_casa_minimal_projection.md",
+      "manual_run_required": true,
+      "expected_information_gain": "验证 projection 机制本身是否自洽，避免把 default / enhanced 组件混进第一轮。",
+      "risk": "实现仍可能出现 optimizer displacement 符号错误、strict branch 缺失或日志缺失。",
+      "stop_condition": "如果无法可靠记录 drift_pred_before / drift_pred_after / denominator_H / denominator_skip_rate，则先暂停主实验，回到诊断和代码审查。"
+    },
+    {
+      "priority": 4,
+      "experiment_id": "CASA-v1_E003",
+      "family_id": "CASA-v1",
+      "title": "CASA-default layer MVP",
+      "status": "planned",
+      "hypothesis": "CASA-default layer 相对 minimal / baseline 改善 stability-performance trade-off，且 throughput regression 可接受。",
+      "required_code_change": "CCL-003",
+      "plan_file": "experiments/plans/CASA-v1_E003_casa_default_layer_mvp.md",
+      "manual_run_required": true,
+      "expected_information_gain": "验证 paper/default 实现是否优于 minimal projection 和 stale baseline。",
+      "risk": "sqrt-Fisher-derived metric、risk-adaptive budget 和 layer budget 可能引入额外归因风险。",
+      "stop_condition": "如果 E002 minimal projection 未通过符号和 drift_pred_after 检查，则不进入 E003。"
+    },
+    {
+      "priority": 5,
+      "experiment_id": "CASA-v1_E004",
+      "family_id": "CASA-v1",
+      "title": "Enhanced risk controller ablation",
+      "status": "deferred",
+      "hypothesis": "Omega_B、log1p、local/global layer budget 和 strict branch variants 的贡献需要在 default layer 之后单独消融。",
+      "required_code_change": null,
+      "plan_file": "experiments/plans/CASA-v1_E004_risk_controller_ablation.md",
+      "manual_run_required": true,
+      "expected_information_gain": "分离 enhanced risk controller 的真实贡献。",
+      "risk": "过早执行会让失败难以归因。",
+      "stop_condition": "只有 E003 有可解释 signal 后才进入。"
+    },
+    {
+      "priority": 6,
+      "experiment_id": "CASA-v1_E005",
+      "family_id": "CASA-v1",
+      "title": "System extensions / appendix",
+      "status": "deferred",
+      "hypothesis": "CASA-k、multi-version top-k constraints 和 active-set small QP 属于 system / appendix extension。",
+      "required_code_change": null,
+      "plan_file": "experiments/plans/CASA-v1_E005_system_extensions.md",
+      "manual_run_required": true,
+      "expected_information_gain": "评估低成本 amortized control 和 asynchronous system 扩展。",
+      "risk": "不继承 exact per-step fixed-batch projection guarantee，过早执行会混淆核心 claim。",
+      "stop_condition": "只有 CASA-default 已有稳定正向结果后才进入。"
+    }
+  ]
+}

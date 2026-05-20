@@ -1,0 +1,101 @@
+# CASA 代码改动账本
+
+每次 Codex 修改代码，都必须在这里新增或更新一条 CCL 记录。实验账本只引用 CCL id，不在 `memory/experiment_ledger.md` 中塞完整代码细节。
+
+## CCL-001：staleness alignment diagnostic logging, no projection
+
+```text
+status: planned
+linked_experiment: CASA-v1_E001
+branch: null
+commit: null
+review_file: null
+```
+
+### 目的
+
+只增加诊断日志，不改变训练行为，用于检验 CASA 的核心 failure mode：`m_B(u_0)=d_B^{*T}u_0` / alignment 是否能解释 KL spike、ratio tail 或 validation dip。
+
+### 预计改动范围
+
+- 读取 current policy log-prob 和 behavior policy log-prob；
+- 计算 Huberized K3 drift proxy `D_B^*(theta)`；
+- 计算或近似记录 `m_B(u_0)`；
+- 记录 alignment、Huberized K3 drift、ratio tail、KL spike、validation dip 相关字段；
+- 不启用 projection，不改变 optimizer step。
+
+### 主要风险
+
+- behavior log-prob 与 current log-prob 混淆；
+- 诊断 backward 改变梯度状态；
+- 日志字段命名与 eval schema 不一致；
+- 为了日志不小心改变训练行为。
+
+---
+
+## CCL-002：CASA-minimal projection implementation
+
+```text
+status: planned
+linked_experiment: CASA-v1_E002
+branch: null
+commit: null
+review_file: null
+```
+
+### 目的
+
+实现 CASA-minimal projection smoke：Huberized K3 drift、post-optimizer proposed delta `u_0`、Euclidean 或 simple diagonal half-space projection、fixed 或 zero budget、strict denominator branch 和基础 projection logs。
+
+### 预计改动范围
+
+- optimizer step 前保存参数；
+- 正常 optimizer step 得到 `theta_tmp`；
+- 计算 proposed displacement `u_0 = theta_tmp - theta_old`；
+- 计算 `d_B^*` 和 `m_B(u_0)=d_B^{*T}u_0`；
+- 使用 strict branch：若 `m_B(u_0) <= b_B` 则 `alpha=0`；若 `H_B > eps_H` 才投影；否则 `alpha=0` 并记录 denominator skip；
+- 用 `theta_old + u_star` 替换最终参数；
+- 记录 `drift_pred_before`、`drift_pred_after`、`denominator_H`、`denominator_skip_rate`、`projection_alpha`、`projection_strength`。
+
+### 主要风险
+
+- update 符号错误；
+- AdamW weight decay 与 post-optimizer projection 顺序错误；
+- strict branch 被错误实现成 denominator-plus-epsilon 理论公式；
+- `d_B^*` 计算污染 actor loss backward；
+- projection 后 optimizer state 与参数状态不一致；
+- Huberized K3 positive tail gradient sign 错误。
+
+---
+
+## CCL-003：CASA-default layer implementation
+
+```text
+status: planned
+linked_experiment: CASA-v1_E003
+branch: null
+commit: null
+review_file: null
+```
+
+### 目的
+
+实现 CASA-default layer：Huberized K3 drift、sqrt-Fisher-derived diagonal metric、risk-adaptive alignment budget、post-optimizer CASA-layer、strict denominator branch 和完整诊断日志。
+
+### 预计改动范围
+
+- 在 CCL-002 基础上加入 sqrt-Fisher-derived diagonal metric；
+- metric source 若为 score-gradient second moment，可称 diagonal Fisher estimate；
+- 若使用 actor loss gradient EMA，必须称为 Fisher-like optimizer sensitivity second moment；
+- 加入 risk-adaptive alignment budget；
+- `Omega_B` 和 `log1p` 可作为 risk modifier / budget controller，但不得改变 drift direction；
+- 检查 layer local budget coverage，并记录 `layer_budget_sum` 和 `global_budget`；
+- 不实现 CASA-k 或 multi-version active-set。
+
+### 主要风险
+
+- metric source 命名不准确；
+- layer local budget 被误写成等价 full global projection；
+- risk modifier 被误用成 drift direction；
+- projection logs 不足以区分 minimal / default / enhanced；
+- throughput regression 过大。
