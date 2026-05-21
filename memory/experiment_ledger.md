@@ -54,6 +54,48 @@ Prompt 1 实现 E000 前的主要 blocker 是：训练代码修改前需要新�
 
 ---
 
+## 代码改动 CCL-000：E000 stale rollout queue implementation
+
+### 日期
+
+```text
+2026-05-21
+```
+
+### 绑定实验
+
+```text
+CASA-v1_E000
+```
+
+### 状态
+
+```text
+code_changed_waiting_review
+```
+
+### 产物
+
+```text
+memory/code_change_log.md
+code_reviews/codex_patch_reviews/CCL-000.md
+```
+
+### 摘要
+
+按 `references/E000_stale_impl.md` 实现 E000 stale rollout FIFO 队列、队列 checkpoint save/load、tau0/tau64/tau128 launch 脚本和最小 smoke test。该改动只用于构造 stale baseline；未实现 E001 diagnostic、CASA projection、Huberized K3 或 E002/E003。
+
+### 状态影响
+
+```text
+CASA-v1_E000 -> code_changed_waiting_review
+next_experiment remains CASA-v1_E000
+```
+
+等待人工审查 patch 和后续手动运行 stale baseline；本轮未启动训练。
+
+---
+
 ## 迭代 000：baseline reconstruction / baseline anchoring
 
 ### 实验 ID
@@ -75,16 +117,16 @@ experiments/plans/CASA-v1_E000_baseline_reconstruction.md
 ### 状态
 
 ```text
-planned
+code_changed_waiting_review
 ```
 
 ### Required Code Change
 
-无。除非当前 baseline 无法记录最基本的 KL / accuracy / throughput 指标。
+`CCL-000` 已实现 stale queue 基础机制，等待代码审查和人工手动运行。
 
 ### Manual Run
 
-等待用户手动运行或补充已有 baseline 结果。
+等待用户审查后手动运行 E000 stale baseline。优先 tau=64；运行时必须保留 behavior log-prob 来源，即 `actor_rollout_ref.rollout.calculate_log_probs=True`。
 
 ### Result / Analysis / Decision
 

@@ -954,6 +954,48 @@ class DataProto:
             meta_info=self.meta_info,
         )
 
+    @staticmethod
+    def convert_keys_to_int32(dataP):
+        """Convert token tensors from int64 to int32 for stale queue storage."""
+        keys = [
+            "attention_mask",
+            "input_ids",
+            "position_ids",
+            "prompts",
+            "response_mask",
+            "responses",
+        ]
+        for k in keys:
+            if (
+                dataP.batch is not None
+                and k in dataP.batch
+                and isinstance(dataP.batch[k], torch.Tensor)
+                and dataP.batch[k].dtype == torch.int64
+            ):
+                dataP.batch[k] = dataP.batch[k].to(torch.int32)
+        return dataP
+
+    @staticmethod
+    def convert_keys_to_int64(dataP):
+        """Convert stale queue token tensors back to int64 for training."""
+        keys = [
+            "attention_mask",
+            "input_ids",
+            "position_ids",
+            "prompts",
+            "response_mask",
+            "responses",
+        ]
+        for k in keys:
+            if (
+                dataP.batch is not None
+                and k in dataP.batch
+                and isinstance(dataP.batch[k], torch.Tensor)
+                and dataP.batch[k].dtype == torch.int32
+            ):
+                dataP.batch[k] = dataP.batch[k].to(torch.int64)
+        return dataP
+
     def unfold_column_chunks(self, n_split: int, split_keys: Optional[list[str]] = None):
         """Split along the second dim into `n_split`, unfold it to the first dim (batch dim)
         Useful in passing grouped tensors that doesn't want to be shuffled in dataset.

@@ -39,22 +39,23 @@ experiments:
   CASA-v1_E000:
     family_id: CASA-v1
     title: Baseline reconstruction / baseline anchoring
-    status: planned
+    status: code_changed_waiting_review
     layer: baseline
     plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
     prep:
       codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
       codebase_map_date: 2026-05-21
-      finding: 当前 verl_sql/ 未发现 stale_iteration / stale_data_queue 实现；若用户不提供已有有效 stale baseline，E000 需要先实现 stale queue。
+      finding: codebase map 时 verl_sql/ 未发现 stale_iteration / stale_data_queue；本轮已按 E000_stale_impl 通过 CCL-000 实现 stale queue，等待代码审查和人工运行。
       likely_code_files:
       - verl_sql/verl/protocol.py
       - verl_sql/verl/trainer/ppo/ray_trainer.py
       - verl_sql/examples/grpo_trainer/
       blockers:
-      - E000 训练代码修改前需要新增或确认 CCL；本轮按用户要求未修改 memory/code_change_log.md。
-      - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 stale run 应确认 actor_rollout_ref.rollout.calculate_log_probs=True 或提供等价来源。
+      - 需要人工审查 CCL-000 patch review 后再启动手动 stale baseline run。
+      - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。
     hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
-    code_changes: []
+    code_changes:
+    - CCL-000
     runs: []
     baseline_run: null
     decision: null
@@ -123,6 +124,14 @@ experiments:
     decision: null
     analysis_files: []
 code_changes:
+  CCL-000:
+    status: code_changed_waiting_review
+    experiment_id: CASA-v1_E000
+    summary: 实现 E000 stale rollout FIFO 队列、队列 checkpoint save/load、behavior/current log-prob 可追踪 metadata、tau launch 脚本和最小 smoke test；不启用 CASA projection。
+    branch: null
+    commit: null
+    review_file: code_reviews/codex_patch_reviews/CCL-000.md
+    verified_by_runs: []
   CCL-001:
     status: planned
     experiment_id: CASA-v1_E001
