@@ -27,6 +27,7 @@ from torch.distributed.tensor import DTensor
 
 import verl.utils.torch_functional as verl_F
 from verl import DataProto
+from verl.trainer.ppo.casa_diagnostics import huberized_k3_stats
 from verl.trainer.ppo.core_algos import agg_loss, get_policy_loss_fn, kl_penalty
 from verl.utils.attention_utils import index_first_axis, pad_input, rearrange, unpad_input
 from verl.utils.device import get_device_id, get_device_name
@@ -82,6 +83,62 @@ class DataParallelPPOActor(BasePPOActor):
             else entropy_from_logits
         )
         self.device_name = get_device_name()
+
+    def _all_reduce_scalar_sum(self, value: torch.Tensor) -> torch.Tensor:
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            torch.distributed.all_reduce(value, op=torch.distributed.ReduceOp.SUM)
+        return value
+
+    def _compute_casa_diagnostic_metrics(
+        self,
+        *,
+        loss: torch.Tensor,
+        log_prob: torch.Tensor,
+        behavior_log_prob: torch.Tensor,
+        response_mask: torch.Tensor,
+    ) -> dict:
+        drift_objective, drift_stats = huberized_k3_stats(
+            log_ratio=log_prob - behavior_log_prob.detach(),
+            response_mask=response_mask,
+            clip=self.config.casa_drift_clip,
+        )
+        params = [p for p in self.actor_module.parameters() if p.requires_grad]
+        drift_grads = torch.autograd.grad(drift_objective, params, retain_graph=True, allow_unused=True)
+        loss_grads = torch.autograd.grad(loss, params, retain_graph=True, allow_unused=True)
+
+        dot = log_prob.new_zeros(())
+        drift_sq = log_prob.new_zeros(())
+        update_sq = log_prob.new_zeros(())
+        lr = float(self.actor_optimizer.param_groups[0].get("lr", 1.0))
+
+        for drift_grad, loss_grad in zip(drift_grads, loss_grads):
+            if drift_grad is None or loss_grad is None:
+                continue
+            drift_grad = drift_grad.detach()
+            update_proxy = -loss_grad.detach() * lr
+            dot = dot + (drift_grad * update_proxy).sum()
+            drift_sq = drift_sq + drift_grad.pow(2).sum()
+            update_sq = update_sq + update_proxy.pow(2).sum()
+
+        dot = self._all_reduce_scalar_sum(dot)
+        drift_sq = self._all_reduce_scalar_sum(drift_sq)
+        update_sq = self._all_reduce_scalar_sum(update_sq)
+
+        eps = log_prob.new_tensor(1e-12)
+        drift_norm = drift_sq.clamp_min(0).sqrt()
+        update_norm = update_sq.clamp_min(0).sqrt()
+        alignment = dot / (drift_norm * update_norm + eps)
+
+        metrics = {key: value.detach().item() for key, value in drift_stats.items()}
+        metrics.update(
+            {
+                "casa/drift_pred_before": dot.detach().item(),
+                "casa/alignment": alignment.detach().item(),
+                "casa/drift_norm": drift_norm.detach().item(),
+                "casa/update_norm": update_norm.detach().item(),
+            }
+        )
+        return metrics
 
     def _forward_micro_batch(
         self, micro_batch, temperature, calculate_entropy=False
@@ -360,6 +417,12 @@ class DataParallelPPOActor(BasePPOActor):
         # make sure we are in training mode
         self.actor_module.train()
 
+        use_casa_diagnostics = self.config.get("use_casa_diagnostics", False)
+        if self.config.get("casa_apply_projection", False):
+            raise NotImplementedError("CASA projection is not implemented in E001; keep casa_apply_projection=false.")
+        if use_casa_diagnostics and self.config.get("casa_drift", "huberized_k3") != "huberized_k3":
+            raise ValueError("E001 supports only casa_drift=huberized_k3.")
+
         temperature = data.meta_info["temperature"]  # temperature must be in the data.meta_info to avoid silent error
 
         select_keys = [
@@ -380,6 +443,13 @@ class DataParallelPPOActor(BasePPOActor):
                 "and is not currently supported in Server mode (agent loop)."
             )
             select_keys.append("rollout_log_probs")
+        if use_casa_diagnostics:
+            assert "rollout_log_probs" in data.batch.keys(), (
+                "CASA diagnostics require behavior log-probs from rollout. Configure "
+                "`actor_rollout_ref.rollout.calculate_log_probs=True`."
+            )
+            if "rollout_log_probs" not in select_keys:
+                select_keys.append("rollout_log_probs")
 
         has_multi_modal_inputs = "multi_modal_inputs" in data.non_tensor_batch.keys()
         non_tensor_select_keys = ["multi_modal_inputs"] if has_multi_modal_inputs else []
@@ -476,6 +546,14 @@ class DataParallelPPOActor(BasePPOActor):
                         loss = policy_loss * loss_scale_factor
                     else:
                         loss = policy_loss * loss_scale_factor
+                    if use_casa_diagnostics:
+                        casa_metrics = self._compute_casa_diagnostic_metrics(
+                            loss=loss,
+                            log_prob=log_prob,
+                            behavior_log_prob=model_inputs["rollout_log_probs"],
+                            response_mask=response_mask,
+                        )
+                        micro_batch_metrics.update(casa_metrics)
                     loss.backward()
 
                     micro_batch_metrics.update(

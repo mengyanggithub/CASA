@@ -24,6 +24,10 @@ lr=${LR:-5e-7}
 train_batch_size=${TRAIN_BATCH_SIZE:-1024}
 ppo_mini_batch_size=${PPO_MINI_BATCH_SIZE:-256}
 ppo_micro_batch_size=${PPO_MICRO_BATCH_SIZE:-16}
+use_casa_diagnostics=${USE_CASA_DIAGNOSTICS:-false}
+casa_drift=${CASA_DRIFT:-huberized_k3}
+casa_apply_projection=${CASA_APPLY_PROJECTION:-false}
+casa_drift_clip=${CASA_DRIFT_CLIP:-5.0}
 
 total_epochs=${TOTAL_EPOCHS:-30}
 test_freq=${TEST_FREQ:-5}
@@ -51,6 +55,10 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=${ppo_micro_batch_size} \
     actor_rollout_ref.actor.use_kl_loss=False \
     actor_rollout_ref.actor.entropy_coeff=0 \
+    actor_rollout_ref.actor.use_casa_diagnostics=${use_casa_diagnostics} \
+    actor_rollout_ref.actor.casa_drift=${casa_drift} \
+    actor_rollout_ref.actor.casa_apply_projection=${casa_apply_projection} \
+    actor_rollout_ref.actor.casa_drift_clip=${casa_drift_clip} \
     actor_rollout_ref.model.enable_gradient_checkpointing=True \
     actor_rollout_ref.actor.fsdp_config.param_offload=False \
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \

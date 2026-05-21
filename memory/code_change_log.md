@@ -5,7 +5,7 @@
 ## CCL-000：E000 stale rollout queue implementation
 
 ```text
-status: code_changed_waiting_review
+status: waiting_for_manual_run
 linked_experiment: CASA-v1_E000
 branch: null
 commit: null
@@ -45,24 +45,33 @@ review_file: code_reviews/codex_patch_reviews/CCL-000.md
 ## CCL-001：staleness alignment diagnostic logging, no projection
 
 ```text
-status: planned
+status: code_changed_waiting_review
 linked_experiment: CASA-v1_E001
 branch: null
 commit: null
-review_file: null
+review_file: code_reviews/codex_patch_reviews/CCL-001.md
 ```
 
 ### 目的
 
 只增加诊断日志，不改变训练行为，用于检验 CASA 的核心 failure mode：`m_B(u_0)=d_B^{*T}u_0` / alignment 是否能解释 KL spike、ratio tail 或 validation dip。
 
-### 预计改动范围
+### 实际改动范围
 
-- 读取 current policy log-prob 和 behavior policy log-prob；
-- 计算 Huberized K3 drift proxy `D_B^*(theta)`；
-- 计算或近似记录 `m_B(u_0)`；
-- 记录 alignment、Huberized K3 drift、ratio tail、KL spike、validation dip 相关字段；
-- 不启用 projection，不改变 optimizer step。
+- 新增 `verl.trainer.ppo.casa_diagnostics`，实现 Huberized K3 potential、token mask mean、ratio tail、clip rate、Omega_B 和 `risk_log1p` 统计；
+- 在 actor config 中新增 `use_casa_diagnostics=false`、`casa_drift=huberized_k3`、`casa_apply_projection=false` 和 `casa_drift_clip=5.0`；
+- 在 FSDP actor update 中，当且仅当 `use_casa_diagnostics=true` 时读取 behavior `rollout_log_probs` 与 current actor forward `log_prob`；
+- 用 `torch.autograd.grad` 计算 Huberized K3 drift gradient 与 lr-scaled actor loss gradient update proxy 的 alignment / `drift_pred_before`，不写入 `.grad`；
+- 记录 `casa/huber_k3_drift`、`casa/drift_pred_before`、`casa/alignment`、`casa/ratio_mean`、`casa/ratio_max`、`casa/drift_clip_pos_rate`、`casa/drift_clip_neg_rate`、`casa/omega`、`casa/risk_log1p`，并额外记录 `casa/drift_norm` / `casa/update_norm`；
+- 在 E000 stale launch scripts 中暴露 diagnostic flags，默认关闭；
+- 新增 `tests/casa/test_casa_diagnostics.py`，检查 Huberized K3 tail gradient sign 和必需统计字段。
+
+### 明确未改
+
+- 未修改 reward、eval、advantage、actor loss 公式或 optimizer step；
+- 未实现 CASA projection；`casa_apply_projection=true` 会直接报错；
+- 未实现 E002/E003、strict denominator branch、Fisher-derived metric、CASA-k 或 multi-version；
+- Megatron actor 未实现 E001 diagnostic；若开启 flag 会显式报错，避免静默缺失日志。
 
 ### 主要风险
 
@@ -70,6 +79,7 @@ review_file: null
 - 诊断 backward 改变梯度状态；
 - 日志字段命名与 eval schema 不一致；
 - 为了日志不小心改变训练行为。
+- `casa/drift_pred_before` 当前是 lr-scaled actor loss gradient 的 update proxy，不是 Adam/AdamW post-optimizer exact displacement；E001 只用于 diagnostic，不用于 projection 或安全约束。
 
 ---
 

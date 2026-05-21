@@ -91,6 +91,18 @@ kl_loss_coef: 0.001
 # Type of KL divergence loss. Options: "kl"(k1), "abs", "mse"(k2), "low_var_kl"(k3), "full"
 kl_loss_type: low_var_kl
 
+# Whether to compute CASA diagnostic metrics during actor update
+use_casa_diagnostics: false
+
+# CASA drift proxy used when diagnostics are enabled
+casa_drift: huberized_k3
+
+# Whether to apply CASA projection; E001 must keep this false
+casa_apply_projection: false
+
+# Log-ratio clipping threshold for Huberized K3 drift
+casa_drift_clip: 5.0
+
 # Number of PPO epochs per batch
 ppo_epochs: 1
 

@@ -15,7 +15,7 @@
       "experiment_id": "CASA-v1_E000",
       "family_id": "CASA-v1",
       "title": "Baseline reconstruction / baseline anchoring",
-      "status": "code_changed_waiting_review",
+      "status": "waiting_for_manual_run",
       "codebase_map_file": "docs/CODEBASE_ENTRYPOINTS.md",
       "hypothesis": "在实现 CASA 前，必须先固定 stale baseline、配置、commit、指标和日志口径，避免后续结果无法归因。",
       "required_code_change": "CCL-000",
@@ -23,7 +23,7 @@
       "manual_run_required": true,
       "expected_information_gain": "建立后续所有 CASA 实验的比较锚点。",
       "risk": "如果 baseline 不稳定或日志不足，后续 diagnostic / projection 实验可能无法解释。",
-      "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；本轮已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，等待代码审查和人工运行。",
+      "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，patch review 已 pass，等待人工运行。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-000.md",
       "stop_condition": "如果 CCL-000 审查发现 behavior_logprob/current_logprob/response_mask 语义不可追踪，或人工 run 无法记录 baseline 的关键 metric、config、commit 和 seed，则暂停 E001/E002。"
     },
@@ -32,13 +32,14 @@
       "experiment_id": "CASA-v1_E001",
       "family_id": "CASA-v1",
       "title": "Staleness alignment diagnostic, no projection",
-      "status": "planned",
+      "status": "code_changed_waiting_review",
       "hypothesis": "在不启用 projection 的情况下，m_B(u_0) / alignment 可以解释 KL spike、ratio tail 或 validation dip。",
       "required_code_change": "CCL-001",
       "plan_file": "experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md",
       "manual_run_required": true,
       "expected_information_gain": "验证 CASA 的核心 failure mode 是否成立，且不改变训练行为。",
       "risk": "如果 drift proxy 噪声过大，可能导致诊断 inconclusive。",
+      "review_file": "code_reviews/codex_patch_reviews/CCL-001.md",
       "stop_condition": "如果 alignment 与 KL spike / validation dip 完全无关，则不应继续扩大 CASA projection 实验。"
     },
     {

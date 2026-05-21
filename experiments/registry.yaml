@@ -5,7 +5,7 @@ current:
   active_family: CASA-v1
   current_best_run: null
   current_baseline_run: null
-  next_experiment: CASA-v1_E000
+  next_experiment: CASA-v1_E001
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
 families:
@@ -39,7 +39,7 @@ experiments:
   CASA-v1_E000:
     family_id: CASA-v1
     title: Baseline reconstruction / baseline anchoring
-    status: code_changed_waiting_review
+    status: waiting_for_manual_run
     layer: baseline
     plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
     prep:
@@ -51,7 +51,7 @@ experiments:
       - verl_sql/verl/trainer/ppo/ray_trainer.py
       - verl_sql/examples/grpo_trainer/
       blockers:
-      - 需要人工审查 CCL-000 patch review 后再启动手动 stale baseline run。
+      - CCL-000 patch review 已 pass；仍需要人工手动运行 stale baseline。
       - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。
     hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
     code_changes:
@@ -63,7 +63,7 @@ experiments:
   CASA-v1_E001:
     family_id: CASA-v1
     title: Staleness alignment diagnostic, no projection
-    status: planned
+    status: code_changed_waiting_review
     layer: diagnostic
     plan_file: experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
     hypothesis: 不启用 projection 时，m_B(u_0) / alignment 能解释 KL spike、ratio tail 或 validation dip。
@@ -125,7 +125,7 @@ experiments:
     analysis_files: []
 code_changes:
   CCL-000:
-    status: code_changed_waiting_review
+    status: waiting_for_manual_run
     experiment_id: CASA-v1_E000
     summary: 实现 E000 stale rollout FIFO 队列、队列 checkpoint save/load、behavior/current log-prob 可追踪 metadata、tau launch 脚本和最小 smoke test；不启用 CASA projection。
     branch: null
@@ -133,12 +133,12 @@ code_changes:
     review_file: code_reviews/codex_patch_reviews/CCL-000.md
     verified_by_runs: []
   CCL-001:
-    status: planned
+    status: code_changed_waiting_review
     experiment_id: CASA-v1_E001
-    summary: 增加 staleness alignment 诊断日志，不启用 projection，不改变训练行为。
+    summary: 增加 Huberized K3 staleness alignment diagnostic logging；默认关闭，不启用 projection，不改变 actor update。
     branch: null
     commit: null
-    review_file: null
+    review_file: code_reviews/codex_patch_reviews/CCL-001.md
     verified_by_runs: []
   CCL-002:
     status: planned

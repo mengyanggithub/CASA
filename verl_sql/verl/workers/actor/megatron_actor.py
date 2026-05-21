@@ -617,6 +617,10 @@ class MegatronPPOActor(BasePPOActor):
 
         """
         metrics = {}
+        if self.config.get("casa_apply_projection", False):
+            raise NotImplementedError("CASA projection is not implemented in E001; keep casa_apply_projection=false.")
+        if self.config.get("use_casa_diagnostics", False):
+            raise NotImplementedError("CASA diagnostics are implemented for FSDP actor in E001, not Megatron actor.")
         if self.use_torch_profiler and self.prof and self.prof.enable:
             self.prof.start()
         for data in dataloader:

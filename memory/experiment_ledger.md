@@ -88,11 +88,53 @@ code_reviews/codex_patch_reviews/CCL-000.md
 ### 状态影响
 
 ```text
-CASA-v1_E000 -> code_changed_waiting_review
-next_experiment remains CASA-v1_E000
+CASA-v1_E000 -> waiting_for_manual_run after CCL-000 review pass
+next_experiment advanced to CASA-v1_E001 for diagnostic code implementation
 ```
 
-等待人工审查 patch 和后续手动运行 stale baseline；本轮未启动训练。
+等待后续手动运行 stale baseline；本轮未启动训练。
+
+---
+
+## 代码改动 CCL-001：E001 Huberized K3 diagnostic logging
+
+### 日期
+
+```text
+2026-05-21
+```
+
+### 绑定实验
+
+```text
+CASA-v1_E001
+```
+
+### 状态
+
+```text
+code_changed_waiting_review
+```
+
+### 产物
+
+```text
+memory/code_change_log.md
+code_reviews/codex_patch_reviews/CCL-001.md
+```
+
+### 摘要
+
+实现 diagnostic-only Huberized K3 logging：默认 `use_casa_diagnostics=false`，`casa_drift=huberized_k3`，`casa_apply_projection=false`。开启诊断时，FSDP actor 使用 rollout-time `rollout_log_probs` 作为 behavior log-prob、当前 forward `log_prob` 作为 current log-prob，并通过额外 `torch.autograd.grad` 记录 drift / ratio / alignment metrics。该诊断不改变 actor loss、reward、advantage、eval 或 optimizer step。
+
+### 状态影响
+
+```text
+CASA-v1_E001 -> code_changed_waiting_review
+next_experiment remains CASA-v1_E001
+```
+
+等待人工审查 CCL-001 patch；本轮未启动训练。
 
 ---
 
@@ -117,12 +159,12 @@ experiments/plans/CASA-v1_E000_baseline_reconstruction.md
 ### 状态
 
 ```text
-code_changed_waiting_review
+waiting_for_manual_run
 ```
 
 ### Required Code Change
 
-`CCL-000` 已实现 stale queue 基础机制，等待代码审查和人工手动运行。
+`CCL-000` 已实现 stale queue 基础机制，patch review 已 pass，等待人工手动运行。
 
 ### Manual Run
 
@@ -155,16 +197,16 @@ experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
 ### 状态
 
 ```text
-planned
+code_changed_waiting_review
 ```
 
 ### Required Code Change
 
-预计需要 `CCL-001`：只增加诊断日志，尽量不改变训练行为。
+`CCL-001` 已实现 Huberized K3 diagnostic logging，等待代码审查。默认关闭；开启时只记录日志，不启用 projection。
 
 ### Decision
 
-等待 E000 baseline 固定后执行。
+等待 CCL-001 patch 审查和 E000/E001 手动 run 结果。
 
 ---
 

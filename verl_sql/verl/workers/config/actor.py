@@ -111,6 +111,10 @@ class ActorConfig(BaseConfig):
     use_torch_compile: bool = True
     kl_loss_coef: float = 0.001
     kl_loss_type: str = "low_var_kl"
+    use_casa_diagnostics: bool = False
+    casa_drift: str = "huberized_k3"
+    casa_apply_projection: bool = False
+    casa_drift_clip: float = 5.0
     ppo_epochs: int = 1
     shuffle: bool = False
     checkpoint: CheckpointConfig = field(default_factory=CheckpointConfig)
