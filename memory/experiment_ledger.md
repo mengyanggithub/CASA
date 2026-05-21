@@ -18,6 +18,42 @@ CASA-v1
 
 ---
 
+## 代码库入口地图：E000-E003 递进实现准备
+
+### 日期
+
+```text
+2026-05-21
+```
+
+### 产物
+
+```text
+docs/CODEBASE_ENTRYPOINTS.md
+```
+
+### 范围
+
+本轮只做 codebase map；未修改训练代码，未运行训练，未更新 `memory/code_change_log.md`、`code_reviews/`、`results/` 或 `analysis/`。
+
+### 关键发现
+
+- 当前 `verl_sql/` 未发现 `stale_iteration`、`stale_data_queue`、`staledata`、`convert_keys_to_int32` 或 `convert_keys_to_int64` 实现。
+- `references/E000_stale_impl.md` 应视为 E000 下一轮代码 patch recipe，而不是当前已存在的训练代码。
+- E000 若要形成 tau=64 stale baseline，需要先实现 stale queue，除非用户提供已有可追踪 stale baseline artifact。
+- E001/E002 的 canonical behavior log-prob 应来自 `rollout_log_probs`；E000 stale run 需要确认 `actor_rollout_ref.rollout.calculate_log_probs=True` 或提供等价 behavior-logprob 来源。
+
+### 状态影响
+
+```text
+CASA-v1_E000 remains planned.
+next_experiment remains CASA-v1_E000.
+```
+
+Prompt 1 实现 E000 前的主要 blocker 是：训练代码修改前需要新增或确认 E000 对应 CCL 和 patch review；本轮按用户要求未创建 CCL。
+
+---
+
 ## 迭代 000：baseline reconstruction / baseline anchoring
 
 ### 实验 ID

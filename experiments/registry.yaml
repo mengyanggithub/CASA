@@ -6,6 +6,8 @@ current:
   current_best_run: null
   current_baseline_run: null
   next_experiment: CASA-v1_E000
+  codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
+  codebase_map_date: 2026-05-21
 families:
   CASA-v0-legacy:
     status: archived
@@ -18,6 +20,7 @@ families:
     summary_file: experiments/families/CASA-v1.md
     source_file: references/CASA_New_Idea_decoupled_revised_final.md
     decomposition_file: references/CASA_complexity_decomposition_checked.md
+    codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
     legacy_source_file: references/CASA_New_Idea_decoupled.md
     parent_family: CASA-v0-legacy
     parent_commit: null
@@ -39,6 +42,17 @@ experiments:
     status: planned
     layer: baseline
     plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
+    prep:
+      codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
+      codebase_map_date: 2026-05-21
+      finding: 当前 verl_sql/ 未发现 stale_iteration / stale_data_queue 实现；若用户不提供已有有效 stale baseline，E000 需要先实现 stale queue。
+      likely_code_files:
+      - verl_sql/verl/protocol.py
+      - verl_sql/verl/trainer/ppo/ray_trainer.py
+      - verl_sql/examples/grpo_trainer/
+      blockers:
+      - E000 训练代码修改前需要新增或确认 CCL；本轮按用户要求未修改 memory/code_change_log.md。
+      - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 stale run 应确认 actor_rollout_ref.rollout.calculate_log_probs=True 或提供等价来源。
     hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
     code_changes: []
     runs: []
