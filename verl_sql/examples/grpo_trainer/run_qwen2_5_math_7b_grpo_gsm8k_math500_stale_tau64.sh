@@ -6,7 +6,7 @@ set -x
 TAU=64
 
 MODEL_PATH=${MODEL_PATH:-/mnt/bn/sophon-exp-hl/exp/yangmeng/models/Qwen2.5-Math-7B}
-DATA_DIR=${DATA_DIR:-/mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/verl_sql/data}
+DATA_DIR=${DATA_DIR:-/mnt/bn/sophon-exp-hl/exp/yangmeng/data}
 
 train_files="['${DATA_DIR}/gsm8k/train.parquet']"
 val_files="['${DATA_DIR}/math500/test.parquet']"
