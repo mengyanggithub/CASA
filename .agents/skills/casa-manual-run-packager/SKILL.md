@@ -36,6 +36,7 @@ Create `results/manual_runs/<RUN_ID>/` with at least:
 - `notes.md`
 - `commit.txt`
 - `log_path.txt` by default, or `logs.txt` only when the user explicitly asks to copy the raw log
+- `training_metrics.csv` when a readable `--raw-log` is provided; one row per parsed `step:<n> - key:value` metric line
 - `artifact_paths.md`
 
 ## Workflow
@@ -45,7 +46,7 @@ Create `results/manual_runs/<RUN_ID>/` with at least:
 3. Prefer the bundled script:
 
 ```bash
-python .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py --help
+python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py --help
 ```
 
 4. Run a dry run first when paths are uncertain.
@@ -67,7 +68,7 @@ python .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py --h
 Example for the current tau64 run. This is an example only; do not execute it unless the user asks:
 
 ```bash
-python .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py \
+python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py \
   --run-id CASA-v1_E000_R001 \
   --experiment-id CASA-v1_E000 \
   --raw-log verl_sql/log.qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64 \
@@ -76,7 +77,7 @@ python .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py \
   --status completed
 ```
 
-The script copies only `wandb-run/files/config.yaml`, reads `wandb-summary.json` and `wandb-metadata.json`, extracts best-effort raw-log fields into `metrics.json`, and records artifact pointers.
+The script copies only `wandb-run/files/config.yaml`, reads `wandb-summary.json` and `wandb-metadata.json`, extracts best-effort raw-log fields into `metrics.json`, saves per-step raw-log metrics to `training_metrics.csv`, and records artifact pointers.
 
 ## Stage Boundary
 
