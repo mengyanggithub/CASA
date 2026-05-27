@@ -9,6 +9,7 @@ registry/ledger/analysis files.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as _dt
 import hashlib
 import json
@@ -23,6 +24,10 @@ from typing import Any
 
 FLOAT_RE = r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?"
 RUN_RE = re.compile(r"^(CASA-v\d+)_E\d{3}_R\d{3}$")
+ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+STEP_METRIC_RE = re.compile(r"\bstep\s*:\s*(\d+)\s+-\s+(.*)")
+TRAINING_METRICS_FILE = "training_metrics.csv"
+TRAINING_BASE_COLUMNS = ["log_line", "step"]
 
 SCHEMA_FIELDS = [
     "run_id",
@@ -97,6 +102,9 @@ EXTRA_FIELDS = [
     "target_total_steps",
     "casa_diagnostics_enabled",
     "casa_projection_enabled",
+    "training_metrics_file",
+    "training_metrics_rows",
+    "training_metrics_columns",
 ]
 
 CANONICAL_CASA_FIELDS = [field for field in SCHEMA_FIELDS if field.startswith("casa/")]
@@ -245,6 +253,95 @@ def scalar(value: Any) -> Any:
 
 def normalize_key(key: str) -> str:
     return key.strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def strip_ansi(text: str) -> str:
+    return ANSI_RE.sub("", text)
+
+
+def parse_training_metric_value(raw_value: str) -> Any:
+    text = strip_ansi(raw_value).strip()
+    if not text:
+        return None
+
+    bool_match = re.match(r"(true|false)(?=$|[^\w])", text, flags=re.IGNORECASE)
+    if bool_match:
+        return bool_match.group(1).lower() == "true"
+
+    null_match = re.match(r"(null|none)(?=$|[^\w])", text, flags=re.IGNORECASE)
+    if null_match:
+        return None
+
+    number_match = re.match(rf"({FLOAT_RE})(?=$|[^\w.+-])", text)
+    if number_match:
+        try:
+            value = float(number_match.group(1))
+        except ValueError:
+            value = None
+        if value is not None and math.isfinite(value):
+            return int(value) if value.is_integer() else value
+
+    return scalar(text)
+
+
+def parse_training_metric_line(line: str, log_line: int) -> dict[str, Any] | None:
+    clean = strip_ansi(line).strip()
+    match = STEP_METRIC_RE.search(clean)
+    if not match:
+        return None
+
+    row: dict[str, Any] = {"log_line": log_line, "step": int(match.group(1))}
+    for segment in match.group(2).split(" - "):
+        if ":" not in segment:
+            continue
+        key, raw_value = segment.split(":", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = parse_training_metric_value(raw_value)
+        if value is not None:
+            row[key] = value
+    return row
+
+
+def extract_training_metrics(raw_log: Path | None) -> list[dict[str, Any]]:
+    if raw_log is None or not raw_log.is_file():
+        return []
+
+    rows: list[dict[str, Any]] = []
+    try:
+        handle = raw_log.open("r", encoding="utf-8", errors="ignore")
+    except OSError:
+        return rows
+
+    with handle:
+        for log_line, raw_line in enumerate(handle, start=1):
+            for logical_line in raw_line.replace("\r", "\n").splitlines():
+                row = parse_training_metric_line(logical_line, log_line)
+                if row is not None:
+                    rows.append(row)
+    return rows
+
+
+def training_metric_columns(rows: list[dict[str, Any]]) -> list[str]:
+    columns = list(TRAINING_BASE_COLUMNS)
+    seen = set(columns)
+    for row in rows:
+        for key in row:
+            if key not in seen:
+                columns.append(key)
+                seen.add(key)
+    return columns
+
+
+def write_training_metrics_csv(path: Path, rows: list[dict[str, Any]]) -> list[str]:
+    columns = training_metric_columns(rows)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({key: "" if row.get(key) is None else row.get(key) for key in columns})
+    return columns
 
 
 def flatten_summary(data: Any, prefix: str = "") -> list[tuple[str, Any]]:
@@ -511,12 +608,14 @@ def build_artifact_paths(args: argparse.Namespace) -> str:
     raw_log = safe_resolve(args.raw_log)
     wandb_run = safe_resolve(args.wandb_run)
     checkpoint = safe_resolve(args.checkpoint_path)
+    training_csv = TRAINING_METRICS_FILE if args.raw_log and args.raw_log.is_file() else "null"
     return f"""# {args.run_id} Artifact Paths
 
 Large artifacts are not copied by default.
 
 - raw_log: {raw_log or 'null'}
 - raw_log_copied_to_logs_txt: {bool(args.copy_log and args.raw_log)}
+- training_metrics_csv: {training_csv}
 - wandb_run: {wandb_run or 'null'}
 - checkpoint_path: {checkpoint or 'null'}
 
@@ -551,10 +650,16 @@ def package(args: argparse.Namespace) -> int:
     current_head = run_git(["rev-parse", "HEAD"])
     current_branch = run_git(["branch", "--show-current"])
     metadata = extract_wandb_metadata(metadata_path)
+    training_rows = extract_training_metrics(args.raw_log)
+    training_columns = training_metric_columns(training_rows)
 
     metrics = init_metrics(args, experiment_id, family_id)
     metrics["commit"] = metadata.get("commit") or current_head
     metrics["branch"] = current_branch
+    if args.raw_log and args.raw_log.is_file():
+        metrics["training_metrics_file"] = TRAINING_METRICS_FILE
+        metrics["training_metrics_rows"] = len(training_rows)
+        metrics["training_metrics_columns"] = len(training_columns)
     apply_summary(metrics, summary_path)
     update_raw_log_metrics(metrics, args.raw_log)
     if metrics.get("best_validation_accuracy") is None and metrics.get("last_validation_accuracy") is not None:
@@ -572,6 +677,8 @@ def package(args: argparse.Namespace) -> int:
         "artifact_paths.md",
         "logs.txt" if args.copy_log else "log_path.txt",
     ]
+    if args.raw_log and args.raw_log.is_file():
+        planned_files.append(TRAINING_METRICS_FILE)
 
     warnings: list[str] = []
     if not RUN_RE.match(args.run_id):
@@ -582,6 +689,10 @@ def package(args: argparse.Namespace) -> int:
         warnings.append(f"target exists: {target}")
     if args.copy_log and not (args.raw_log and args.raw_log.is_file()):
         warnings.append("--copy-log requested but raw log is missing.")
+    if args.raw_log and not args.raw_log.is_file():
+        warnings.append("raw log is missing; training_metrics.csv will not be written.")
+    elif args.raw_log and not training_rows:
+        warnings.append("raw log contains no parseable step metric lines; training_metrics.csv will contain only headers.")
     if not (config_src and config_src.is_file()):
         warnings.append("wandb config.yaml missing; would write a TODO placeholder.")
 
@@ -599,6 +710,9 @@ def package(args: argparse.Namespace) -> int:
             "behavior_logprob_available",
             "casa_diagnostics_enabled",
             "casa_projection_enabled",
+            "training_metrics_file",
+            "training_metrics_rows",
+            "training_metrics_columns",
         ]
         print("DRY RUN: no files will be written.")
         print(f"target: {target}")
@@ -609,6 +723,10 @@ def package(args: argparse.Namespace) -> int:
         print(f"  raw_log: {safe_resolve(args.raw_log) or 'null'}")
         print(f"  wandb_run: {safe_resolve(args.wandb_run) or 'null'}")
         print(f"  checkpoint_path: {safe_resolve(args.checkpoint_path) or 'null'}")
+        if args.raw_log:
+            print("training_metrics:")
+            print(f"  rows: {len(training_rows)}")
+            print(f"  columns: {len(training_columns)}")
         if warnings:
             print("warnings:")
             for warning in warnings:
@@ -633,6 +751,9 @@ def package(args: argparse.Namespace) -> int:
         shutil.copyfile(args.raw_log, target / "logs.txt")
     else:
         write_text(target / "log_path.txt", f"{safe_resolve(args.raw_log) or 'null'}\n")
+
+    if args.raw_log and args.raw_log.is_file():
+        write_training_metrics_csv(target / TRAINING_METRICS_FILE, training_rows)
 
     write_text(target / "commit.txt", build_commit_text(args, metadata, current_head, current_branch))
     write_text(target / "notes.md", build_notes(args, experiment_id, family_id))
