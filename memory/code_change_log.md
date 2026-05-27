@@ -5,7 +5,7 @@
 ## CCL-000：E000 stale rollout queue implementation
 
 ```text
-status: waiting_for_manual_run
+status: accepted
 linked_experiment: CASA-v1_E000
 branch: null
 commit: null
@@ -41,6 +41,10 @@ review_file: code_reviews/codex_patch_reviews/CCL-000.md
 - `references/E000_stale_impl.md` 的代码路径使用 `stale_iteration > 0`，因此 tau0 脚本不会进入 FIFO stale branch；tau0 仍是 on-policy baseline；
 - warmup 阶段的 `continue` 会跳过普通 training metrics / progress update，这与 recipe 一致，但需要人工 run 时确认日志步数是否符合预期；
 - behavior log-prob 依赖 launch 脚本中的 `actor_rollout_ref.rollout.calculate_log_probs=True`，人工运行若覆盖该参数会破坏后续 E001/E002 诊断前提。
+
+### Run verification update
+
+`CASA-v1_E000_R001` 已分析，结果为 `accepted`。按人工确认的 E000 完成规则，超过 200 step 即视为跑完；该 run 到达 step 216，可作为 tau=64 stale baseline anchor。seed 缺失仍需作为后续可复现性和多 seed 对比限制记录。
 
 ## CCL-001：staleness alignment diagnostic logging, no projection
 

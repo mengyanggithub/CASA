@@ -65,3 +65,9 @@
 症状：连续 patch 多个机制后，结果变差但无法归因。
 
 应对：一个 experiment branch 只验证一个 idea；失败代码不合入 family；每次改动必须有 CCL 和 patch review。
+
+## FM012：未记录完成阈值导致 baseline 被误判
+
+症状：run 有 eval accuracy、wandb summary 和 checkpoint，但 completion 规则没有写清楚，导致已满足人工完成阈值的 baseline 被误判为 partial / needs_rerun。
+
+应对：E000 baseline 的 run notes 和 analysis 必须写明人工完成阈值。本轮规则为超过 200 step 即视为完成；seed 缺失、KL spike count 缺失和成本指标缺失应作为比较限制记录，但不自动否定单次 baseline anchor。

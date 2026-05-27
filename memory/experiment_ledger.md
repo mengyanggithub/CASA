@@ -14,7 +14,11 @@ CASA-v1
 
 ## 当前 best run
 
-尚无。等待 baseline 和首轮手动实验结果。
+`CASA-v1_E000_R001`。这是当前 accepted baseline run；后续 CASA run 需要与它比较后才能更新 best。
+
+## 当前 baseline run
+
+`CASA-v1_E000_R001`。按人工确认的 E000 完成规则，超过 200 step 即视为跑好；该 run 到达 step 216，可作为 CASA-v1 stale baseline anchor。
 
 ---
 
@@ -71,7 +75,7 @@ CASA-v1_E000
 ### 状态
 
 ```text
-code_changed_waiting_review
+accepted
 ```
 
 ### 产物
@@ -88,11 +92,11 @@ code_reviews/codex_patch_reviews/CCL-000.md
 ### 状态影响
 
 ```text
-CASA-v1_E000 -> waiting_for_manual_run after CCL-000 review pass
+CASA-v1_E000 -> accepted after CASA-v1_E000_R001
 next_experiment advanced to CASA-v1_E001 for diagnostic code implementation
 ```
 
-等待后续手动运行 stale baseline；本轮未启动训练。
+CASA-v1_E000_R001 已作为 baseline anchor；本轮状态同步不启动训练。
 
 ---
 
@@ -159,20 +163,52 @@ experiments/plans/CASA-v1_E000_baseline_reconstruction.md
 ### 状态
 
 ```text
-waiting_for_manual_run
+accepted
 ```
 
 ### Required Code Change
 
-`CCL-000` 已实现 stale queue 基础机制，patch review 已 pass，等待人工手动运行。
+`CCL-000` 已实现 stale queue 基础机制，patch review 已 pass。`CASA-v1_E000_R001` 已验证 tau=64 stale baseline 路径，并按人工确认的 >200 step 完成规则作为 baseline anchor。
 
 ### Manual Run
 
-等待用户审查后手动运行 E000 stale baseline。优先 tau=64；运行时必须保留 behavior log-prob 来源，即 `actor_rollout_ref.rollout.calculate_log_probs=True`。
+已有一次手动 run：
+
+```text
+CASA-v1_E000_R001
+```
+
+该 run 是 tau=64 stale baseline artifact。运行时保留了 behavior log-prob 来源，即 `actor_rollout_ref.rollout.calculate_log_probs=True`，并记录了 stale queue metadata。
 
 ### Result / Analysis / Decision
 
-尚无。
+分析文件：
+
+```text
+analysis/run_summaries/CASA-v1_E000_R001.md
+```
+
+结论：
+
+```text
+accepted
+```
+
+关键信号：
+
+- Qwen2.5-Math-7B / GSM8K train / MATH-500 eval / GRPO / tau=64；
+- best MATH-500 acc = 0.65，last MATH-500 acc = 0.574；
+- last_global_step = 216；按人工确认规则，E000 超过 200 step 即视为跑好；
+- behavior_logprob/current_logprob/response_mask availability 均记录为 1.0；
+- raw log 中 `actor/ppo_kl` mean 约 0.159575685，max 约 3.7626152224838734。
+
+作为 baseline anchor 时需要保留的限制：
+
+- seed 未记录；
+- `kl_spike_count` 无 canonical threshold，stability metrics 不完整；
+- response length clip ratio 在后期为 1.0，且训练 reward/advantage/pg_loss 末尾为 0.0，需要确认训练语义。
+
+下一步：推进 E001 diagnostic。后续 E001/E002/E003 对比时，应显式说明 baseline seed 缺失、KL spike threshold/count 和成本指标缺口，避免做多 seed 或可复现性 claim。
 
 ---
 
