@@ -31,12 +31,18 @@ def huberized_k3_stats(
     response_mask: torch.Tensor,
     clip: float,
     eps: float = 1e-12,
+    normalizer=None,
 ):
     """Return Huberized K3 drift objective and detached diagnostic stats."""
     mask = response_mask.to(dtype=log_ratio.dtype, device=log_ratio.device)
     valid = response_mask.to(device=log_ratio.device).bool()
     potential = huberized_k3_potential(log_ratio, clip)
-    drift = masked_token_mean(potential, mask, eps=eps)
+    drift_mean = masked_token_mean(potential, mask, eps=eps)
+    if normalizer is None:
+        drift = drift_mean
+    else:
+        normalizer_tensor = torch.as_tensor(normalizer, dtype=log_ratio.dtype, device=log_ratio.device)
+        drift = (potential * mask).sum() / normalizer_tensor.clamp_min(eps)
 
     log_ratio_detached = log_ratio.detach()
     clipped_ratio = torch.exp(torch.clamp(log_ratio_detached, min=-float(clip), max=float(clip)))
@@ -58,10 +64,10 @@ def huberized_k3_stats(
     else:
         omega = log_ratio.new_ones(()).detach()
 
-    risk_log1p = torch.log1p((drift.detach().clamp_min(0) * omega).clamp_min(0)).detach()
+    risk_log1p = torch.log1p((drift_mean.detach().clamp_min(0) * omega).clamp_min(0)).detach()
 
     stats = {
-        "casa/huber_k3_drift": drift.detach(),
+        "casa/huber_k3_drift": drift_mean.detach(),
         "casa/ratio_mean": ratio_mean,
         "casa/ratio_max": ratio_max,
         "casa/drift_clip_pos_rate": pos_clip_rate,
@@ -70,3 +76,128 @@ def huberized_k3_stats(
         "casa/risk_log1p": risk_log1p,
     }
     return drift, stats
+
+
+def casa_strict_projection_coefficients(drift_pred_before, denominator_h, budget=0.0, denominator_eps=1e-12):
+    """Strict half-space projection branch for CASA-minimal."""
+    budget_tensor = torch.as_tensor(budget, dtype=drift_pred_before.dtype, device=drift_pred_before.device)
+    eps_tensor = torch.as_tensor(denominator_eps, dtype=drift_pred_before.dtype, device=drift_pred_before.device)
+    zero = drift_pred_before.new_zeros(())
+    one = drift_pred_before.new_ones(())
+
+    finite_inputs = (
+        torch.isfinite(drift_pred_before) & torch.isfinite(denominator_h) & torch.isfinite(budget_tensor)
+    )
+    violation = finite_inputs & (drift_pred_before > budget_tensor)
+    denominator_ok = finite_inputs & (denominator_h > eps_tensor)
+    should_project = violation & denominator_ok
+
+    alpha = torch.where(should_project, (drift_pred_before - budget_tensor) / denominator_h, zero)
+    drift_pred_after = torch.where(finite_inputs, drift_pred_before - alpha * denominator_h, zero)
+    denominator_skip_rate = torch.where((~finite_inputs) | (violation & (~denominator_ok)), one, zero)
+    projection_rate = torch.where(should_project, one, zero)
+    return {
+        "alpha": alpha,
+        "drift_pred_after": drift_pred_after,
+        "denominator_skip_rate": denominator_skip_rate,
+        "projection_rate": projection_rate,
+        "finite_inputs": finite_inputs.to(dtype=drift_pred_before.dtype),
+    }
+
+
+def project_parameter_delta_euclidean(
+    params,
+    old_params,
+    drift_grads,
+    budget=0.0,
+    denominator_eps=1e-12,
+    enabled=True,
+    all_reduce_fn=None,
+    eps=1e-12,
+):
+    """Project post-optimizer parameter deltas with Euclidean CASA-minimal geometry."""
+    if not params:
+        like = torch.tensor(0.0, dtype=torch.float32)
+    else:
+        like = params[0].detach().new_zeros((), dtype=torch.float32)
+
+    dot = like.clone()
+    denominator_h = like.clone()
+    update_sq = like.clone()
+    drift_sq = like.clone()
+
+    for param, old_param, drift_grad in zip(params, old_params, drift_grads):
+        delta = (param.detach() - old_param.detach()).float()
+        update_sq = update_sq + delta.pow(2).sum().to(dtype=dot.dtype)
+        if drift_grad is None:
+            continue
+        drift = drift_grad.detach().to(device=param.device).float()
+        dot = dot + (drift * delta).sum().to(dtype=dot.dtype)
+        denominator_h = denominator_h + drift.pow(2).sum().to(dtype=dot.dtype)
+        drift_sq = drift_sq + drift.pow(2).sum().to(dtype=dot.dtype)
+
+    if all_reduce_fn is not None:
+        dot = all_reduce_fn(dot)
+        denominator_h = all_reduce_fn(denominator_h)
+        update_sq = all_reduce_fn(update_sq)
+        drift_sq = all_reduce_fn(drift_sq)
+
+    if not enabled:
+        zero = dot.new_zeros(())
+        return {
+            "casa/drift_pred_before": zero.item(),
+            "casa/drift_pred_after": zero.item(),
+            "casa/projection_alpha": zero.item(),
+            "casa/projection_rate": zero.item(),
+            "casa/projection_strength": zero.item(),
+            "casa/update_norm": zero.item(),
+            "casa/drift_norm": zero.item(),
+            "casa/alignment": zero.item(),
+            "casa/denominator_H": zero.item(),
+            "casa/denominator_skip_rate": zero.item(),
+        }
+
+    coeffs = casa_strict_projection_coefficients(
+        drift_pred_before=dot,
+        denominator_h=denominator_h,
+        budget=budget,
+        denominator_eps=denominator_eps,
+    )
+    finite = coeffs["finite_inputs"] > 0
+    safe_dot = torch.where(finite, dot, dot.new_zeros(()))
+    safe_h = torch.where(finite, denominator_h.clamp_min(0), denominator_h.new_zeros(()))
+    safe_update_sq = torch.where(torch.isfinite(update_sq), update_sq.clamp_min(0), update_sq.new_zeros(()))
+    safe_drift_sq = torch.where(torch.isfinite(drift_sq), drift_sq.clamp_min(0), drift_sq.new_zeros(()))
+
+    alpha = coeffs["alpha"]
+    if bool((coeffs["projection_rate"] > 0).detach().item()):
+        for param, old_param, drift_grad in zip(params, old_params, drift_grads):
+            if drift_grad is None:
+                continue
+            alpha_param = alpha.to(device=param.device, dtype=torch.float32)
+            old_float = old_param.detach().to(device=param.device, dtype=torch.float32)
+            delta = param.detach().to(dtype=torch.float32) - old_float
+            projected_delta = delta - alpha_param * drift_grad.detach().to(device=param.device, dtype=torch.float32)
+            with torch.no_grad():
+                param.copy_((old_float + projected_delta).to(dtype=param.dtype))
+
+    update_norm = safe_update_sq.sqrt()
+    drift_norm = safe_drift_sq.sqrt()
+    denom = update_norm * drift_norm + torch.as_tensor(eps, dtype=dot.dtype, device=dot.device)
+    alignment = safe_dot / denom
+    projection_strength = alpha.abs() * safe_h.sqrt() / (update_norm + torch.as_tensor(eps, dtype=dot.dtype, device=dot.device))
+    projection_strength = torch.where(torch.isfinite(projection_strength), projection_strength, dot.new_zeros(()))
+    alignment = torch.where(torch.isfinite(alignment), alignment, dot.new_zeros(()))
+
+    return {
+        "casa/drift_pred_before": safe_dot.detach().item(),
+        "casa/drift_pred_after": coeffs["drift_pred_after"].detach().item(),
+        "casa/projection_alpha": alpha.detach().item(),
+        "casa/projection_rate": coeffs["projection_rate"].detach().item(),
+        "casa/projection_strength": projection_strength.detach().item(),
+        "casa/update_norm": update_norm.detach().item(),
+        "casa/drift_norm": drift_norm.detach().item(),
+        "casa/alignment": alignment.detach().item(),
+        "casa/denominator_H": safe_h.detach().item(),
+        "casa/denominator_skip_rate": coeffs["denominator_skip_rate"].detach().item(),
+    }

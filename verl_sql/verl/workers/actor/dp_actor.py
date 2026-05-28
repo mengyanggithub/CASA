@@ -27,7 +27,7 @@ from torch.distributed.tensor import DTensor
 
 import verl.utils.torch_functional as verl_F
 from verl import DataProto
-from verl.trainer.ppo.casa_diagnostics import huberized_k3_stats
+from verl.trainer.ppo.casa_diagnostics import huberized_k3_stats, project_parameter_delta_euclidean
 from verl.trainer.ppo.core_algos import agg_loss, get_policy_loss_fn, kl_penalty
 from verl.utils.attention_utils import index_first_axis, pad_input, rearrange, unpad_input
 from verl.utils.device import get_device_id, get_device_name
@@ -139,6 +139,26 @@ class DataParallelPPOActor(BasePPOActor):
             }
         )
         return metrics
+
+    def _compute_casa_drift_grads(
+        self,
+        *,
+        log_prob: torch.Tensor,
+        behavior_log_prob: torch.Tensor,
+        response_mask: torch.Tensor,
+        params,
+        normalizer,
+    ):
+        drift_objective, drift_stats = huberized_k3_stats(
+            log_ratio=log_prob - behavior_log_prob.detach(),
+            response_mask=response_mask,
+            clip=self.config.casa_drift_clip,
+            normalizer=normalizer,
+        )
+        drift_grads = torch.autograd.grad(drift_objective, params, retain_graph=True, allow_unused=True)
+        detached_grads = [grad.detach().clone() if grad is not None else None for grad in drift_grads]
+        metrics = {key: value.detach().item() for key, value in drift_stats.items()}
+        return detached_grads, metrics
 
     def _forward_micro_batch(
         self, micro_batch, temperature, calculate_entropy=False
@@ -417,11 +437,19 @@ class DataParallelPPOActor(BasePPOActor):
         # make sure we are in training mode
         self.actor_module.train()
 
+        use_casa = self.config.get("use_casa", False)
         use_casa_diagnostics = self.config.get("use_casa_diagnostics", False)
-        if self.config.get("casa_apply_projection", False):
-            raise NotImplementedError("CASA projection is not implemented in E001; keep casa_apply_projection=false.")
-        if use_casa_diagnostics and self.config.get("casa_drift", "huberized_k3") != "huberized_k3":
-            raise ValueError("E001 supports only casa_drift=huberized_k3.")
+        apply_casa_projection = use_casa and self.config.get("casa_apply_projection", False)
+        collect_casa_diagnostics = use_casa_diagnostics or apply_casa_projection
+        if collect_casa_diagnostics and self.config.get("casa_drift", "huberized_k3") != "huberized_k3":
+            raise ValueError("CASA E001/E002 supports only casa_drift=huberized_k3.")
+        if apply_casa_projection:
+            if self.config.get("casa_mode", "minimal") != "minimal":
+                raise ValueError("E002 supports only casa_mode=minimal.")
+            if self.config.get("casa_projection_geometry", "euclidean") != "euclidean":
+                raise ValueError("E002 supports only casa_projection_geometry=euclidean.")
+            if not self.config.get("casa_strict_projection_branch", True):
+                raise ValueError("E002 requires casa_strict_projection_branch=true.")
 
         temperature = data.meta_info["temperature"]  # temperature must be in the data.meta_info to avoid silent error
 
@@ -443,7 +471,7 @@ class DataParallelPPOActor(BasePPOActor):
                 "and is not currently supported in Server mode (agent loop)."
             )
             select_keys.append("rollout_log_probs")
-        if use_casa_diagnostics:
+        if collect_casa_diagnostics:
             assert "rollout_log_probs" in data.batch.keys(), (
                 "CASA diagnostics require behavior log-probs from rollout. Configure "
                 "`actor_rollout_ref.rollout.calculate_log_probs=True`."
@@ -465,6 +493,11 @@ class DataParallelPPOActor(BasePPOActor):
         metrics = {}
         for _ in range(self.config.ppo_epochs):
             for batch_idx, mini_batch in enumerate(mini_batches):
+                casa_params = [p for p in self.actor_module.parameters() if p.requires_grad] if apply_casa_projection else None
+                casa_drift_grads = [None for _ in casa_params] if apply_casa_projection else None
+                casa_drift_normalizer = None
+                if apply_casa_projection:
+                    casa_drift_normalizer = mini_batch.batch["response_mask"].sum().detach().clamp_min(1)
                 if self.config.use_dynamic_bsz:
                     max_token_len = self.config.ppo_max_token_len_per_gpu * self.ulysses_sequence_parallel_size
                     micro_batches, _ = prepare_dynamic_batch(mini_batch, max_token_len=max_token_len)
@@ -546,7 +579,23 @@ class DataParallelPPOActor(BasePPOActor):
                         loss = policy_loss * loss_scale_factor
                     else:
                         loss = policy_loss * loss_scale_factor
-                    if use_casa_diagnostics:
+                    if apply_casa_projection:
+                        drift_grads, casa_metrics = self._compute_casa_drift_grads(
+                            log_prob=log_prob,
+                            behavior_log_prob=model_inputs["rollout_log_probs"],
+                            response_mask=response_mask,
+                            params=casa_params,
+                            normalizer=casa_drift_normalizer,
+                        )
+                        for idx, grad in enumerate(drift_grads):
+                            if grad is None:
+                                continue
+                            if casa_drift_grads[idx] is None:
+                                casa_drift_grads[idx] = grad
+                            else:
+                                casa_drift_grads[idx] = casa_drift_grads[idx] + grad
+                        micro_batch_metrics.update(casa_metrics)
+                    elif use_casa_diagnostics:
                         casa_metrics = self._compute_casa_diagnostic_metrics(
                             loss=loss,
                             log_prob=log_prob,
@@ -566,8 +615,20 @@ class DataParallelPPOActor(BasePPOActor):
                     )
                     append_to_dict(metrics, micro_batch_metrics)
 
+                old_params = [param.detach().clone() for param in casa_params] if apply_casa_projection else None
                 grad_norm = self._optimizer_step()
                 mini_batch_metrics = {"actor/grad_norm": grad_norm.detach().item()}
+                if apply_casa_projection:
+                    projection_metrics = project_parameter_delta_euclidean(
+                        params=casa_params,
+                        old_params=old_params,
+                        drift_grads=casa_drift_grads,
+                        budget=self.config.get("casa_budget", 0.0),
+                        denominator_eps=self.config.get("casa_denominator_eps", 1e-12),
+                        enabled=True,
+                        all_reduce_fn=self._all_reduce_scalar_sum,
+                    )
+                    mini_batch_metrics.update(projection_metrics)
                 append_to_dict(metrics, mini_batch_metrics)
         self.actor_optimizer.zero_grad()
         return metrics

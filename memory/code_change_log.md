@@ -49,7 +49,7 @@ review_file: code_reviews/codex_patch_reviews/CCL-000.md
 ## CCL-001：staleness alignment diagnostic logging, no projection
 
 ```text
-status: code_changed_waiting_review
+status: accepted
 linked_experiment: CASA-v1_E001
 branch: null
 commit: null
@@ -90,35 +90,51 @@ review_file: code_reviews/codex_patch_reviews/CCL-001.md
 ## CCL-002：CASA-minimal projection implementation
 
 ```text
-status: planned
+status: accepted
 linked_experiment: CASA-v1_E002
 branch: null
 commit: null
-review_file: null
+review_file: code_reviews/codex_patch_reviews/CCL-002.md
 ```
 
 ### 目的
 
 实现 CASA-minimal projection smoke：Huberized K3 drift、post-optimizer proposed delta `u_0`、Euclidean 或 simple diagonal half-space projection、fixed 或 zero budget、strict denominator branch 和基础 projection logs。
 
-### 预计改动范围
+### 实际改动范围
 
-- optimizer step 前保存参数；
-- 正常 optimizer step 得到 `theta_tmp`；
-- 计算 proposed displacement `u_0 = theta_tmp - theta_old`；
-- 计算 `d_B^*` 和 `m_B(u_0)=d_B^{*T}u_0`；
-- 使用 strict branch：若 `m_B(u_0) <= b_B` 则 `alpha=0`；若 `H_B > eps_H` 才投影；否则 `alpha=0` 并记录 denominator skip；
-- 用 `theta_old + u_star` 替换最终参数；
-- 记录 `drift_pred_before`、`drift_pred_after`、`denominator_H`、`denominator_skip_rate`、`projection_alpha`、`projection_strength`。
+- 在 FSDP actor update 中新增 `use_casa` master switch；只有 `use_casa=true` 且 `casa_apply_projection=true` 时才改变参数 update；
+- 保留 E001 diagnostic-only 路径；`use_casa_diagnostics=true` 且 projection 关闭时仍只记录 Huberized K3 / alignment proxy，不改变 optimizer step；
+- projection 路径使用 rollout-time `rollout_log_probs` 作为 behavior log-prob、当前 actor forward `log_prob` 作为 current log-prob，并用相同 `response_mask` 计算 Huberized K3 drift；
+- drift backward 使用 `torch.autograd.grad`，立即 detach/clone 到独立 `d_B^*` buffer，不写入 `.grad`，不进入 Adam/AdamW moment update；
+- 每个 minibatch 在 optimizer step 前保存 `theta_old`，正常 `_optimizer_step()` 后用真实 post-optimizer displacement `u_0 = theta_tmp - theta_old` 计算 `m_B(u_0)`；
+- 使用 Euclidean CASA-minimal strict branch：若 `m_B(u_0) <= b_B` 则 `alpha=0`；若 `H_B > eps_H` 才投影；非有限输入或 denominator 不足时 `alpha=0` 并记录 skip；
+- 用 `theta_old + u_star` 回写最终参数，保留 optimizer state 已经由同一次 actor loss gradient 更新后的状态；
+- 记录 `casa/drift_pred_before`、`casa/drift_pred_after`、`casa/denominator_H`、`casa/denominator_skip_rate`、`casa/projection_alpha`、`casa/projection_rate`、`casa/projection_strength`、`casa/update_norm`、`casa/drift_norm` 和 `casa/alignment`；
+- 在 actor config 和 tau0/tau64/tau128 launch scripts 中暴露 E002 flags，默认全部保持 baseline-safe：`use_casa=false`、`casa_apply_projection=false`；
+- 新增 E002 专用手动训练入口 `run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau64.sh`，默认设置 `USE_CASA=true`、`CASA_APPLY_PROJECTION=true`、`CASA_MODE=minimal`、`CASA_BUDGET=0.0`，并委托已审查的 tau64 脚本；
+- 新增 `tests/casa/test_casa_projection.py`，覆盖 projection off baseline invariance、alpha=0 no-op、约束违反时 before/after/budget sanity、NaN/Inf skip 和 risk detached。
+
+### 明确未改
+
+- 未修改 reward、advantage、eval、数据 pipeline、prompt template、response mask 构造或 rollout correction 语义；
+- 未实现 E003 default layer、sqrt-Fisher-derived metric、risk-adaptive budget、CASA-layer、Omega/log1p budget controller、CASA-k、multi-version 或 active-set QP；
+- Megatron actor 仍不支持 CASA diagnostics/projection，开启时显式报错，避免静默缺失日志。
+
+### 本地验证
+
+- `python3 verl_sql/tests/casa/test_casa_projection.py` 通过；
+- `python3 verl_sql/tests/casa/test_casa_diagnostics.py` 通过；
+- `python3 -m py_compile verl_sql/verl/trainer/ppo/casa_diagnostics.py verl_sql/verl/workers/actor/dp_actor.py verl_sql/verl/workers/actor/megatron_actor.py verl_sql/verl/workers/config/actor.py` 通过；
+- `bash -n` 通过 3 个 stale launch scripts 和 E002 CASA-minimal wrapper；
+- 未启动训练。
 
 ### 主要风险
 
-- update 符号错误；
-- AdamW weight decay 与 post-optimizer projection 顺序错误；
-- strict branch 被错误实现成 denominator-plus-epsilon 理论公式；
-- `d_B^*` 计算污染 actor loss backward；
-- projection 后 optimizer state 与参数状态不一致；
-- Huberized K3 positive tail gradient sign 错误。
+- E002 使用 full-minibatch Euclidean projection，不是 E003 default layer；如果后续论文主方法需要 layer-wise/Fisher-derived metric，必须通过 CCL-003 单独实现和审查；
+- projection path 需要额外 drift backward，人工 run 必须记录 throughput / wall-clock regression；
+- 如果人工运行时没有保留 `actor_rollout_ref.rollout.calculate_log_probs=True`，projection 会 fail fast，不能产生有效 E002 run；
+- baseline 行为依赖 `use_casa=false` 默认保持不变；人工 run 若设置 `USE_CASA=true` 且 `CASA_APPLY_PROJECTION=true`，才进入 projection。
 
 ---
 

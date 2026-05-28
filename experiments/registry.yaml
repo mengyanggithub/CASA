@@ -5,7 +5,7 @@ current:
   active_family: CASA-v1
   current_best_run: CASA-v1_E000_R001
   current_baseline_run: CASA-v1_E000_R001
-  next_experiment: CASA-v1_E001
+  next_experiment: CASA-v1_E002
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
 families:
@@ -66,7 +66,7 @@ experiments:
   CASA-v1_E001:
     family_id: CASA-v1
     title: Staleness alignment diagnostic, no projection
-    status: code_changed_waiting_review
+    status: waiting_for_manual_run
     layer: diagnostic
     plan_file: experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
     hypothesis: 不启用 projection 时，m_B(u_0) / alignment 能解释 KL spike、ratio tail 或 validation dip。
@@ -79,7 +79,7 @@ experiments:
   CASA-v1_E002:
     family_id: CASA-v1
     title: CASA-minimal projection smoke / proof-of-concept
-    status: planned
+    status: waiting_for_manual_run
     layer: CASA-minimal
     plan_file: experiments/plans/CASA-v1_E002_casa_minimal_projection.md
     hypothesis: 最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。
@@ -137,7 +137,7 @@ code_changes:
     verified_by_runs:
     - CASA-v1_E000_R001
   CCL-001:
-    status: code_changed_waiting_review
+    status: accepted
     experiment_id: CASA-v1_E001
     summary: 增加 Huberized K3 staleness alignment diagnostic logging；默认关闭，不启用 projection，不改变 actor update。
     branch: null
@@ -145,12 +145,12 @@ code_changes:
     review_file: code_reviews/codex_patch_reviews/CCL-001.md
     verified_by_runs: []
   CCL-002:
-    status: planned
+    status: accepted
     experiment_id: CASA-v1_E002
-    summary: 实现 CASA-minimal projection：Huberized K3 drift、post-optimizer delta、Euclidean/simple diagonal half-space projection、fixed 或 zero budget、strict denominator branch 和基础日志。
+    summary: 实现 CASA-minimal projection：Huberized K3 drift、post-optimizer delta u0、Euclidean strict-branch half-space projection、fixed/zero budget 和 projection 日志；默认关闭，只有 use_casa=true 且 casa_apply_projection=true 时改变 actor update。
     branch: null
     commit: null
-    review_file: null
+    review_file: code_reviews/codex_patch_reviews/CCL-002.md
     verified_by_runs: []
   CCL-003:
     status: planned

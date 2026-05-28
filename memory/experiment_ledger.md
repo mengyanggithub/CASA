@@ -117,7 +117,7 @@ CASA-v1_E001
 ### 状态
 
 ```text
-code_changed_waiting_review
+accepted
 ```
 
 ### 产物
@@ -134,11 +134,62 @@ code_reviews/codex_patch_reviews/CCL-001.md
 ### 状态影响
 
 ```text
-CASA-v1_E001 -> code_changed_waiting_review
-next_experiment remains CASA-v1_E001
+CASA-v1_E001 -> waiting_for_manual_run
+next_experiment advanced to CASA-v1_E002 for minimal projection code implementation
 ```
 
-等待人工审查 CCL-001 patch；本轮未启动训练。
+CCL-001 patch review 已通过；本轮未启动训练。
+
+### Review update
+
+`code_reviews/codex_patch_reviews/CCL-001.md` 已给出 `pass`。E001 代码 review 通过，但实验仍未人工运行，因此 `CASA-v1_E001` 状态推进为：
+
+```text
+waiting_for_manual_run
+```
+
+---
+
+## 代码改动 CCL-002：E002 CASA-minimal projection
+
+### 日期
+
+```text
+2026-05-27
+```
+
+### 绑定实验
+
+```text
+CASA-v1_E002
+```
+
+### 状态
+
+```text
+accepted
+```
+
+### 产物
+
+```text
+memory/code_change_log.md
+code_reviews/codex_patch_reviews/CCL-002.md
+verl_sql/tests/casa/test_casa_projection.py
+```
+
+### 摘要
+
+实现 CASA-minimal projection smoke：默认关闭；只有 `use_casa=true` 且 `casa_apply_projection=true` 时改变 FSDP actor update。projection 使用 Huberized K3 drift gradient 和真实 post-optimizer parameter displacement `u_0 = theta_tmp - theta_old`，采用 Euclidean strict branch half-space projection，并记录 `drift_pred_after`、`projection_alpha`、`projection_rate`、`projection_strength`、`update_norm`、`drift_norm`、`denominator_H` 和 `denominator_skip_rate`。
+
+### 状态影响
+
+```text
+CASA-v1_E002 -> waiting_for_manual_run
+next_experiment -> CASA-v1_E002
+```
+
+本轮只实现和审查代码，不启动训练。E003 default layer 仍保持 planned，不能在 E002 人工 run 和 projection sanity 通过前进入。
 
 ---
 
@@ -233,16 +284,16 @@ experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
 ### 状态
 
 ```text
-code_changed_waiting_review
+waiting_for_manual_run
 ```
 
 ### Required Code Change
 
-`CCL-001` 已实现 Huberized K3 diagnostic logging，等待代码审查。默认关闭；开启时只记录日志，不启用 projection。
+`CCL-001` 已实现并通过 patch review。默认关闭；开启时只记录日志，不启用 projection。
 
 ### Decision
 
-等待 CCL-001 patch 审查和 E000/E001 手动 run 结果。
+等待 E001 手动 run 结果。
 
 ---
 
@@ -267,16 +318,16 @@ experiments/plans/CASA-v1_E002_casa_minimal_projection.md
 ### 状态
 
 ```text
-planned
+waiting_for_manual_run
 ```
 
 ### Required Code Change
 
-预计需要 `CCL-002`：实现 CASA-minimal projection、strict denominator branch 和基础 projection logs。
+`CCL-002` 已实现并通过 patch review：实现 CASA-minimal projection、strict denominator branch 和基础 projection logs。
 
 ### Decision
 
-E001 若显示 alignment 完全无法解释 KL spike / validation dip，则暂停 E002 或将其降级为探索性实验。
+等待 E002 手动 run。E002 结果必须先通过 projection sanity：`drift_pred_after <= b_B` 或显著低于 `drift_pred_before`、strict branch / denominator logs 自洽、且 main eval 不显著恶化；否则不进入 E003。
 
 ---
 
