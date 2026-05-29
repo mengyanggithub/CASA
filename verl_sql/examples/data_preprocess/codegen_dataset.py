@@ -29,7 +29,7 @@ from sophonpy.codeedit.utils import replace_vars, generate_whole_sql_code, extra
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--hdfs_dir", default=None)
-    parser.add_argument("--local_dataset_path", default='/mnt/bn/boxiao-test/code/CodeAgent/data/train.messages.2/general_sync_less_300_no_sql_require_5_0913.jsonl', help="The local path to the raw dataset, if it exists.")
+    parser.add_argument("--local_dataset_path", default='/mnt/bn/boxiao-test/code/CodeAgent/data/train.messages.filter/general_sync_less_300_no_sql_require_5_0913.jsonl', help="The local path to the raw dataset, if it exists.")
     parser.add_argument(
         "--local_save_dir", default="~/data/math", help="The save directory for the preprocessed dataset."
     )
@@ -45,7 +45,8 @@ if __name__ == "__main__":
     with jsonlines.open(local_dataset_path, 'r') as f:
         raw_dataset = list(f)
 
-    with jsonlines.open(local_dataset_path.replace('messages.2', 'structured'), 'r') as f:
+    # with jsonlines.open(local_dataset_path.replace('messages.2', 'structured'), 'r') as f:
+    with jsonlines.open(local_dataset_path.replace('messages.', 'structured_'), 'r') as f:
         for idx, line in enumerate(f):
             raw_dataset[idx]['task_code'] = line['tasks'][0]['code']
             raw_dataset[idx]['question'] = line['edits'][0]['question'].strip()
