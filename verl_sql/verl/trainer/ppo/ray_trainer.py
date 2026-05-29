@@ -1624,13 +1624,28 @@ class RayPPOTrainer:
                                 metrics.update(calculate_debug_metrics(batch))
 
                     assert "old_log_probs" in batch.batch, f'"old_log_prob" not in {batch.batch.keys()=}'
-                    # CASA: record which key holds the current-policy log-probs and surface
-                    # availability as a stale-pipeline diagnostic (covers both bypass and decoupled modes).
-                    batch.meta_info["current_logprob_key"] = "old_log_probs"
+                    # CASA logprob provenance. In decoupled mode `old_log_probs` is recomputed
+                    # with the current actor weights, so it is a genuine current/proximal anchor.
+                    # In bypass mode `apply_bypass_mode` sets old_log_probs = rollout_log_probs,
+                    # i.e. it is only an alias of the behavior log-prob; the actual current
+                    # log-prob is produced live by the actor forward pass during the update and is
+                    # NOT stored in the batch. Do not advertise the alias as a current log-prob.
+                    if bypass_recomputing_logprobs:
+                        batch.meta_info["current_logprob_key"] = None
+                        batch.meta_info["old_log_probs_is_rollout_alias"] = True
+                    else:
+                        batch.meta_info["current_logprob_key"] = "old_log_probs"
+                        batch.meta_info["old_log_probs_is_rollout_alias"] = False
                     if self.config.data.get("stale_iteration", 0) > 0:
-                        metrics["stale/current_logprob_available"] = float(
-                            "old_log_probs" in batch.batch.keys()
+                        # Availability of a stored current/proximal log-prob. In bypass mode none
+                        # is stored (it is computed live in the actor), so report 0 here rather
+                        # than counting the rollout alias. CASA drift itself still works in bypass
+                        # mode because dp_actor compares the live forward log-prob against
+                        # rollout_log_probs directly.
+                        current_logprob_available = (
+                            "old_log_probs" in batch.batch.keys() and not bypass_recomputing_logprobs
                         )
+                        metrics["stale/current_logprob_available"] = float(current_logprob_available)
 
                     if self.use_reference_policy:
                         # compute reference log_prob
