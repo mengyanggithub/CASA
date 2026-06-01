@@ -3,9 +3,9 @@ language: zh-CN
 notes: 字段名和状态枚举保留英文，便于 Codex / 脚本读取；说明文字使用中文。
 current:
   active_family: CASA-v1
-  current_best_run: CASA-v1_E000_R001
-  current_baseline_run: CASA-v1_E000_R001
-  next_experiment: CASA-v1_E002
+  current_best_run: null
+  current_baseline_run: null
+  next_experiment: CASA-v1_E000
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
 families:
@@ -39,30 +39,27 @@ experiments:
   CASA-v1_E000:
     family_id: CASA-v1
     title: Baseline reconstruction / baseline anchoring
-    status: accepted
+    status: needs_rerun
     layer: baseline
     plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
     prep:
       codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
       codebase_map_date: 2026-05-21
-      finding: codebase map 时 verl_sql/ 未发现 stale_iteration / stale_data_queue；本轮已按 E000_stale_impl 通过 CCL-000 实现 stale queue，并由 CASA-v1_E000_R001 验证 baseline 路径。
+      finding: codebase map 时 verl_sql/ 未发现 stale_iteration / stale_data_queue；本轮已按 E000_stale_impl 通过 CCL-000 实现 stale queue，但当前没有有效 baseline run 记录。
       likely_code_files:
       - verl_sql/verl/protocol.py
       - verl_sql/verl/trainer/ppo/ray_trainer.py
       - verl_sql/examples/grpo_trainer/
       blockers:
-      - CCL-000 patch review 已 pass；CASA-v1_E000_R001 按人工确认的 >200 step 完成规则可作为 baseline anchor。
-      - R001 seed 未记录，不能用于多 seed 或 reproducibility claim；后续对比需明确该限制。
+      - CCL-000 patch review 已 pass；先前登记的错误 baseline run 已按用户要求从有效实验记录中移除，E000 需要重新登记或重跑有效 baseline。
       - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。
     hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
     code_changes:
     - CCL-000
-    runs:
-    - CASA-v1_E000_R001
-    baseline_run: CASA-v1_E000_R001
-    decision: accepted
-    analysis_files:
-    - analysis/run_summaries/CASA-v1_E000_R001.md
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
   CASA-v1_E001:
     family_id: CASA-v1
     title: Staleness alignment diagnostic, no projection
@@ -73,7 +70,7 @@ experiments:
     code_changes:
     - CCL-001
     runs: []
-    baseline_run: CASA-v1_E000_R001
+    baseline_run: null
     decision: null
     analysis_files: []
   CASA-v1_E002:
@@ -86,7 +83,7 @@ experiments:
     code_changes:
     - CCL-002
     runs: []
-    baseline_run: CASA-v1_E000_R001
+    baseline_run: null
     decision: null
     analysis_files: []
   CASA-v1_E003:
@@ -99,7 +96,7 @@ experiments:
     code_changes:
     - CCL-003
     runs: []
-    baseline_run: CASA-v1_E000_R001
+    baseline_run: null
     decision: null
     analysis_files: []
   CASA-v1_E004:
@@ -134,8 +131,7 @@ code_changes:
     branch: null
     commit: null
     review_file: code_reviews/codex_patch_reviews/CCL-000.md
-    verified_by_runs:
-    - CASA-v1_E000_R001
+    verified_by_runs: []
   CCL-001:
     status: accepted
     experiment_id: CASA-v1_E001
@@ -160,20 +156,7 @@ code_changes:
     commit: null
     review_file: null
     verified_by_runs: []
-runs:
-  CASA-v1_E000_R001:
-    family_id: CASA-v1
-    experiment_id: CASA-v1_E000
-    status: accepted
-    decision: accepted
-    layer: baseline
-    run_dir: results/manual_runs/CASA-v1_E000_R001
-    metrics_file: results/manual_runs/CASA-v1_E000_R001/metrics.json
-    analysis_file: analysis/run_summaries/CASA-v1_E000_R001.md
-    commit: 16e1c4686f75048491a0e8899c4c934dcf9fb5a9
-    branch: exp/CASA-v1/E000-E003-codeprep
-    config_hash: af1d2cad62ea43dfeffd4bd03974c604774542ba685ba16895b3722c6ec45ca0
-    summary: tau=64 stale baseline accepted under the project rule that >200 steps counts as completed; behavior/current log-prob metadata present, best MATH-500 acc 0.65, last 0.574. Seed is missing, so reproducibility and multi-seed claims remain out of scope.
+runs: {}
 tags:
   recommended_start_tag: baseline/CASA-v1-start
   recommended_best_tag: null

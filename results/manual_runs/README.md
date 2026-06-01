@@ -3,7 +3,7 @@
 每个手动 run 一个目录：
 
 ```text
-results/manual_runs/CASA-v1_E000_R001/
+results/manual_runs/<RUN_ID>/
 ```
 
 建议包含：

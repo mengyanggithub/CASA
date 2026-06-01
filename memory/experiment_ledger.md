@@ -14,11 +14,11 @@ CASA-v1
 
 ## 当前 best run
 
-`CASA-v1_E000_R001`。这是当前 accepted baseline run；后续 CASA run 需要与它比较后才能更新 best。
+当前没有有效 best run。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已不再作为有效 run。
 
 ## 当前 baseline run
 
-`CASA-v1_E000_R001`。按人工确认的 E000 完成规则，超过 200 step 即视为跑好；该 run 到达 step 216，可作为 CASA-v1 stale baseline anchor。
+当前没有有效 baseline run。`CASA-v1_E000` 需要重新登记或重跑有效 stale baseline 后，才能作为后续 CASA run 的比较锚点。
 
 ---
 
@@ -92,11 +92,11 @@ code_reviews/codex_patch_reviews/CCL-000.md
 ### 状态影响
 
 ```text
-CASA-v1_E000 -> accepted after CASA-v1_E000_R001
-next_experiment advanced to CASA-v1_E001 for diagnostic code implementation
+CASA-v1_E000 -> needs_rerun
+next_experiment -> CASA-v1_E000
 ```
 
-CASA-v1_E000_R001 已作为 baseline anchor；本轮状态同步不启动训练。
+先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已从有效 baseline 记录中移除；本轮状态同步不启动训练。
 
 ---
 
@@ -214,52 +214,26 @@ experiments/plans/CASA-v1_E000_baseline_reconstruction.md
 ### 状态
 
 ```text
-accepted
+needs_rerun
 ```
 
 ### Required Code Change
 
-`CCL-000` 已实现 stale queue 基础机制，patch review 已 pass。`CASA-v1_E000_R001` 已验证 tau=64 stale baseline 路径，并按人工确认的 >200 step 完成规则作为 baseline anchor。
+`CCL-000` 已实现 stale queue 基础机制，patch review 已 pass。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，不能验证 baseline 路径；E000 需要重新登记或重跑有效 manual run。
 
 ### Manual Run
 
-已有一次手动 run：
-
-```text
-CASA-v1_E000_R001
-```
-
-该 run 是 tau=64 stale baseline artifact。运行时保留了 behavior log-prob 来源，即 `actor_rollout_ref.rollout.calculate_log_probs=True`，并记录了 stale queue metadata。
+当前没有有效手动 run 记录。下一次登记时，应使用新的 run id，并在 `metrics.json` 中明确 `staleness_tau`、seed、commit、config hash 和 behavior log-prob availability。
 
 ### Result / Analysis / Decision
 
-分析文件：
+当前没有有效分析文件或 accepted decision。
 
 ```text
-analysis/run_summaries/CASA-v1_E000_R001.md
+decision: null
 ```
 
-结论：
-
-```text
-accepted
-```
-
-关键信号：
-
-- Qwen2.5-Math-7B / GSM8K train / MATH-500 eval / GRPO / tau=64；
-- best MATH-500 acc = 0.65，last MATH-500 acc = 0.574；
-- last_global_step = 216；按人工确认规则，E000 超过 200 step 即视为跑好；
-- behavior_logprob/current_logprob/response_mask availability 均记录为 1.0；
-- raw log 中 `actor/ppo_kl` mean 约 0.159575685，max 约 3.7626152224838734。
-
-作为 baseline anchor 时需要保留的限制：
-
-- seed 未记录；
-- `kl_spike_count` 无 canonical threshold，stability metrics 不完整；
-- response length clip ratio 在后期为 1.0，且训练 reward/advantage/pg_loss 末尾为 0.0，需要确认训练语义。
-
-下一步：推进 E001 diagnostic。后续 E001/E002/E003 对比时，应显式说明 baseline seed 缺失、KL spike threshold/count 和成本指标缺口，避免做多 seed 或可复现性 claim。
+下一步：重新 package 或重跑 E000 baseline。后续 E001/E002/E003 不能使用已移除的 R001 作为比较锚点。
 
 ---
 

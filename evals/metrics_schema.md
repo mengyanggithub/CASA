@@ -5,7 +5,7 @@
 ## 1. Run identity
 
 ```yaml
-run_id: CASA-v1_E000_R001
+run_id: <RUN_ID>
 family_id: CASA-v1
 experiment_id: CASA-v1_E000
 branch: null

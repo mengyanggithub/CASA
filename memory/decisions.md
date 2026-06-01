@@ -92,13 +92,13 @@ status: accepted
 
 CASA-k、multi-version top-k constraints 和 active-set small QP 属于 CASA-system / appendix extension。它们不继承 exact per-step fixed-batch projection guarantee，不进入第一轮 MVP。
 
-## D008：CASA-v1_E000_R001 作为 baseline anchor
+## D008：撤销 CASA-v1_E000_R001 baseline anchor
 
 ```text
-date: 2026-05-27
-status: accepted
+date: 2026-06-01
+status: invalid_result
 run_id: CASA-v1_E000_R001
-analysis_file: analysis/run_summaries/CASA-v1_E000_R001.md
+analysis_file: null
 ```
 
-理由：用户确认 E000 的人工完成规则为超过 200 step 即视为跑好。该 run 到达 global step 216，记录了 tau=64 stale queue metadata、behavior/current log-prob availability、config hash、commit 和主 eval 指标，因此可作为 CASA-v1 的 stale baseline anchor。seed、KL spike count、wall-clock/GPU-hours 和 response clipping 仍作为比较限制记录，但不再触发 rerun。`current_baseline_run` 设置为 `CASA-v1_E000_R001`，下一步推进 E001。
+理由：用户在 2026-06-01 明确说明该 run 跑错，要求先删除当前 `CASA-v1_E000_R001` 实验记录，并保留 `log` 开头的原始日志文件。因此该 run 不再作为 CASA-v1 的 baseline anchor；`current_baseline_run` 和 `current_best_run` 置空，`next_experiment` 回到 `CASA-v1_E000`，等待重新登记或重跑有效 baseline。

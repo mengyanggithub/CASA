@@ -6,7 +6,7 @@
     "file": "docs/CODEBASE_ENTRYPOINTS.md",
     "updated_at": "2026-05-21",
     "scope": "codebase_map_only_no_training_code_change_no_training_run",
-    "finding": "codebase map 时 verl_sql/ 未发现 stale queue；本轮已通过 CCL-000 实现 stale_iteration 队列机制，并由 CASA-v1_E000_R001 验证 baseline 路径。",
+    "finding": "codebase map 时 verl_sql/ 未发现 stale queue；本轮已通过 CCL-000 实现 stale_iteration 队列机制，但当前没有有效 baseline run 记录。",
     "behavior_logprob_note": "E001/E002 canonical CASA drift 需要 behavior log-prob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。"
   },
   "items": [
@@ -15,17 +15,17 @@
       "experiment_id": "CASA-v1_E000",
       "family_id": "CASA-v1",
       "title": "Baseline reconstruction / baseline anchoring",
-      "status": "accepted",
+      "status": "needs_rerun",
       "codebase_map_file": "docs/CODEBASE_ENTRYPOINTS.md",
       "hypothesis": "在实现 CASA 前，必须先固定 stale baseline、配置、commit、指标和日志口径，避免后续结果无法归因。",
       "required_code_change": "CCL-000",
       "plan_file": "experiments/plans/CASA-v1_E000_baseline_reconstruction.md",
-      "manual_run_required": false,
-      "expected_information_gain": "已建立后续所有 CASA 实验的比较锚点；CASA-v1_E000_R001 按人工确认的 >200 step 完成规则作为 baseline anchor。",
-      "risk": "CASA-v1_E000_R001 seed 缺失，KL spike count 和成本指标不完整；后续 comparison 可用它做单次 baseline anchor，但不能做多 seed 或可复现性 claim。",
-      "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，patch review 已 pass，并由 CASA-v1_E000_R001 验证 baseline 路径。",
+      "manual_run_required": true,
+      "expected_information_gain": "重新建立后续所有 CASA 实验的可比较 baseline 锚点。",
+      "risk": "当前没有有效 baseline run；后续 E001/E002/E003 不能使用已移除的 R001 作为比较锚点。",
+      "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，patch review 已 pass，但仍需要有效 manual run 验证 baseline 路径。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-000.md",
-      "stop_condition": "E000 已完成；后续如果 E001/E002 缺失 behavior/current log-prob availability 或核心 diagnostic metrics，则暂停对应结果归因。"
+      "stop_condition": "有效 E000 baseline package 和 analysis 重新建立前，不推进后续 CASA 结果归因。"
     },
     {
       "priority": 2,

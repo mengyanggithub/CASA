@@ -44,7 +44,7 @@ review_file: code_reviews/codex_patch_reviews/CCL-000.md
 
 ### Run verification update
 
-`CASA-v1_E000_R001` 已分析，结果为 `accepted`。按人工确认的 E000 完成规则，超过 200 step 即视为跑完；该 run 到达 step 216，可作为 tau=64 stale baseline anchor。seed 缺失仍需作为后续可复现性和多 seed 对比限制记录。
+当前没有有效 run 验证 `CCL-000`。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已不再作为 tau=64 stale baseline anchor；E000 需要重新登记或重跑有效 baseline。原始 `verl_sql/log*` 日志 artifact 不应删除。
 
 ## CCL-001：staleness alignment diagnostic logging, no projection
 
