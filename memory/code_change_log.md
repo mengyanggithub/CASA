@@ -169,3 +169,47 @@ review_file: null
 - risk modifier 被误用成 drift direction；
 - projection logs 不足以区分 minimal / default / enhanced；
 - throughput regression 过大。
+
+---
+
+## CCL-004：manual run launch-script provenance tracking
+
+```text
+status: accepted
+linked_experiment: CASA-v1_E000
+branch: null
+commit: null
+review_file: code_reviews/codex_patch_reviews/CCL-004.md
+```
+
+### 目的
+
+记录实验 / run ID 与人工训练启动脚本的关系，避免 raw log、wandb run、checkpoint 能对应到 run，但缺少实际 launch script provenance。
+
+### 实际改动范围
+
+- 新增 `experiments/launch_scripts.yaml`，记录 CASA-v1 各实验的 canonical launch scripts 和已分析 run 的实际 launch script；
+- 扩展 `.agents/skills/casa-manual-run-packager/scripts/package_manual_run.py`，支持 `--launch-script`、`--launch-script-map` 和 `--no-update-launch-script-map`；
+- 当提供 `--launch-script` 时，packager 会在 `metrics.json`、`artifact_paths.md`、`notes.md` 中记录脚本路径，并默认更新 `experiments/launch_scripts.yaml`；
+- 更新 `.agents/skills/casa-manual-run-packager/SKILL.md`、`evals/metrics_schema.md` 和 `results/manual_runs/README.md`，把 launch script 作为 manual run provenance 字段；
+- 回填 `CASA-v1_E000_R002` 与 `CASA-v1_E002_R002` 的 `metrics.json` / `artifact_paths.md` / registry run entry。
+
+### 明确未改
+
+- 未修改训练代码、optimizer、loss、reward、eval、数据切分、behavior policy log-prob 语义或 CASA projection 逻辑；
+- 未复制、删除或移动 raw log、wandb、checkpoint artifact；
+- 未启动训练。
+
+### 本地验证
+
+- `python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py --help` 通过，新参数可见；
+- `python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py ... --launch-script ... --dry-run` 通过，dry-run 预览包含 `launch_script` 和 `launch_script_map`；
+- `compile(open(package_manual_run.py).read(), ..., "exec")` 通过；`python3 -m py_compile` 因当前环境尝试写只读 `__pycache__` 失败，非语法错误；
+- `experiments/registry.yaml`、`experiments/launch_scripts.yaml` 可被 `yaml.safe_load` 解析；
+- `results/manual_runs/CASA-v1_E000_R002/metrics.json`、`results/manual_runs/CASA-v1_E002_R002/metrics.json`、`memory/next_queue.json` 可被 `json.load` 解析。
+
+### 主要风险
+
+- 人工 run 如果忘记传 `--launch-script`，历史映射仍会缺失；packager 已在 notes 里保留 TODO，并支持后续补录；
+- `canonical_scripts` 按脚本名中的 `tauN` 自动推断 key；复杂 wrapper 或额外 override 仍需要在 run notes 中说明；
+- launch script map 记录的是路径引用，不冻结脚本内容；需要完全复现实验时仍应结合 commit / artifact / notes。

@@ -26,6 +26,7 @@ Accept any available subset of:
 - `--raw-log`, for example `verl_sql/log.qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64`
 - `--wandb-run`, for example `verl_sql/wandb/latest-run`
 - `--checkpoint-path`, for example `verl_sql/checkpoints/...`
+- `--launch-script`, for example `verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau16.sh`
 
 ## Output Files
 
@@ -38,6 +39,13 @@ Create `results/manual_runs/<RUN_ID>/` with at least:
 - `log_path.txt` by default, or `logs.txt` only when the user explicitly asks to copy the raw log
 - `training_metrics.csv` when a readable `--raw-log` is provided; one row per parsed `step:<n> - key:value` metric line
 - `artifact_paths.md`
+
+When `--launch-script` is provided, record it in:
+
+- `metrics.json`
+- `artifact_paths.md`
+- `notes.md`
+- `experiments/launch_scripts.yaml` by default, unless `--no-update-launch-script-map` is set
 
 ## Workflow
 
@@ -60,6 +68,7 @@ python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py --
 - Do not modify `verl_sql` training code.
 - Do not modify `references/CASA_New_Idea_decoupled_revised_final.md`.
 - Do not update `experiments/registry.yaml`, `memory/experiment_ledger.md`, or `analysis/run_summaries/` unless the user explicitly requests a later analysis/registration stage.
+- Updating `experiments/launch_scripts.yaml` from `--launch-script` is allowed as packaging provenance; do not treat that as run analysis or registry update.
 - Do not copy checkpoint directories, large wandb binaries, or complete wandb caches. Record their paths in `artifact_paths.md`.
 - By default, write `log_path.txt` for raw logs. Copy the raw log to `logs.txt` only with `--copy-log` after explicit user request.
 
@@ -74,10 +83,11 @@ python3 .agents/skills/casa-manual-run-packager/scripts/package_manual_run.py \
   --raw-log verl_sql/log.qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64 \
   --wandb-run verl_sql/wandb/latest-run \
   --checkpoint-path verl_sql/checkpoints/... \
+  --launch-script verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64.sh \
   --status completed
 ```
 
-The script copies only `wandb-run/files/config.yaml`, reads `wandb-summary.json` and `wandb-metadata.json`, extracts best-effort raw-log fields into `metrics.json`, saves per-step raw-log metrics to `training_metrics.csv`, and records artifact pointers.
+The script copies only `wandb-run/files/config.yaml`, reads `wandb-summary.json` and `wandb-metadata.json`, extracts best-effort raw-log fields into `metrics.json`, saves per-step raw-log metrics to `training_metrics.csv`, records artifact pointers, and records the launch script path when provided.
 
 ## Stage Boundary
 

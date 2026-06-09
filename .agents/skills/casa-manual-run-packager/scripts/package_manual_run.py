@@ -36,6 +36,7 @@ SCHEMA_FIELDS = [
     "branch",
     "commit",
     "config_path",
+    "launch_script",
     "config_hash",
     "seed",
     "parent_run",
@@ -107,6 +108,8 @@ EXTRA_FIELDS = [
     "training_metrics_columns",
 ]
 
+DEFAULT_LAUNCH_SCRIPT_MAP = Path("experiments/launch_scripts.yaml")
+
 CANONICAL_CASA_FIELDS = [field for field in SCHEMA_FIELDS if field.startswith("casa/")]
 
 SUMMARY_ALIASES = {
@@ -159,6 +162,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--raw-log", type=Path, help="Raw training/eval log path.")
     parser.add_argument("--wandb-run", type=Path, help="WandB run directory, e.g. verl_sql/wandb/latest-run.")
     parser.add_argument("--checkpoint-path", type=Path, help="Checkpoint root/path to record, not copy.")
+    parser.add_argument("--launch-script", type=Path, help="Training launch script used for this manual run.")
+    parser.add_argument(
+        "--launch-script-map",
+        type=Path,
+        default=DEFAULT_LAUNCH_SCRIPT_MAP,
+        help=f"Experiment-to-launch-script map to update when --launch-script is provided. Default: {DEFAULT_LAUNCH_SCRIPT_MAP}.",
+    )
+    parser.add_argument(
+        "--no-update-launch-script-map",
+        action="store_true",
+        help="Record --launch-script in the run folder only; do not update experiments/launch_scripts.yaml.",
+    )
     parser.add_argument("--output-root", type=Path, default=Path("results/manual_runs"), help="Output root. Default: results/manual_runs.")
     parser.add_argument("--copy-log", action="store_true", help="Copy raw log to logs.txt. Default is to write log_path.txt only.")
     parser.add_argument("--status", help="Optional run status, e.g. partial, completed, or interrupted.")
@@ -194,6 +209,17 @@ def safe_resolve(path: Path | None) -> str | None:
     try:
         return str(path.expanduser().resolve(strict=False))
     except OSError:
+        return str(path)
+
+
+def workspace_relative(path: Path | None) -> str | None:
+    if path is None:
+        return None
+    try:
+        resolved = path.expanduser().resolve(strict=False)
+        cwd = Path.cwd().resolve(strict=False)
+        return str(resolved.relative_to(cwd))
+    except (OSError, ValueError):
         return str(path)
 
 
@@ -540,6 +566,7 @@ def init_metrics(args: argparse.Namespace, experiment_id: str | None, family_id:
             "family_id": family_id,
             "experiment_id": experiment_id,
             "status": args.status,
+            "launch_script": safe_resolve(args.launch_script),
             "metrics_file": "metrics.json",
             "config_file": "config.yaml",
             "log_file": "logs.txt" if args.copy_log else "log_path.txt",
@@ -552,6 +579,90 @@ def init_metrics(args: argparse.Namespace, experiment_id: str | None, family_id:
 
 def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
+
+
+def load_launch_script_map(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {
+            "launch_scripts_version": 1,
+            "language": "zh-CN",
+            "notes": "CASA experiment/run to training launch script mapping. Paths are repo-relative when possible.",
+            "experiments": {},
+        }
+    try:
+        import yaml  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("PyYAML is required to update the launch script map.") from exc
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = yaml.safe_load(handle) or {}
+    except OSError as exc:
+        raise RuntimeError(f"could not read launch script map: {path}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f"launch script map is not a YAML mapping: {path}")
+    data.setdefault("launch_scripts_version", 1)
+    data.setdefault("language", "zh-CN")
+    data.setdefault("notes", "CASA experiment/run to training launch script mapping. Paths are repo-relative when possible.")
+    data.setdefault("experiments", {})
+    if not isinstance(data["experiments"], dict):
+        raise RuntimeError(f"launch script map experiments field is not a mapping: {path}")
+    return data
+
+
+def dump_launch_script_map(path: Path, data: dict[str, Any]) -> None:
+    try:
+        import yaml  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("PyYAML is required to update the launch script map.") from exc
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(data, handle, allow_unicode=True, sort_keys=False)
+
+
+def launch_script_key(metrics: dict[str, Any], launch_script: Path) -> str:
+    tau = metrics.get("staleness_tau")
+    if isinstance(tau, int):
+        return f"tau{tau}"
+    if isinstance(tau, float) and tau.is_integer():
+        return f"tau{int(tau)}"
+    match = re.search(r"(?:stale[_-]?tau|casa[_-]?minimal[_-]?tau|tau)(\d+)", str(launch_script), flags=re.IGNORECASE)
+    if match:
+        return f"tau{match.group(1)}"
+    return "provided"
+
+
+def update_launch_script_map(args: argparse.Namespace, experiment_id: str | None, family_id: str | None, metrics: dict[str, Any]) -> None:
+    if args.launch_script is None or args.no_update_launch_script_map:
+        return
+
+    data = load_launch_script_map(args.launch_script_map)
+    experiments = data.setdefault("experiments", {})
+    if not isinstance(experiments, dict):
+        raise RuntimeError("launch script map experiments field is not a mapping.")
+
+    exp_key = experiment_id or "unknown_experiment"
+    exp_entry = experiments.setdefault(exp_key, {})
+    if not isinstance(exp_entry, dict):
+        raise RuntimeError(f"launch script map entry is not a mapping: {exp_key}")
+    exp_entry.setdefault("family_id", family_id)
+    exp_entry.setdefault("canonical_scripts", {})
+    exp_entry.setdefault("runs", {})
+
+    canonical_scripts = exp_entry["canonical_scripts"]
+    runs = exp_entry["runs"]
+    if not isinstance(canonical_scripts, dict) or not isinstance(runs, dict):
+        raise RuntimeError(f"launch script map entry has invalid shape: {exp_key}")
+
+    script_rel = workspace_relative(args.launch_script) or str(args.launch_script)
+    key = launch_script_key(metrics, args.launch_script)
+    canonical_scripts.setdefault(key, script_rel)
+    runs[args.run_id] = {
+        "launch_script": script_rel,
+        "launch_script_abs": safe_resolve(args.launch_script),
+        "recorded_at_utc": utc_now(),
+        "status": args.status,
+    }
+    dump_launch_script_map(args.launch_script_map, data)
 
 
 def build_commit_text(
@@ -596,6 +707,7 @@ def build_notes(args: argparse.Namespace, experiment_id: str | None, family_id: 
 ## Packaging Notes
 
 - TODO: Add any missing wandb URL, tensorboard URL, or external artifact pointer.
+- TODO: Confirm launch script: {workspace_relative(args.launch_script) or 'TODO'}
 - TODO: State whether `logs.txt` was copied or only `log_path.txt` was recorded.
 
 ## Analysis Boundary
@@ -608,6 +720,8 @@ def build_artifact_paths(args: argparse.Namespace) -> str:
     raw_log = safe_resolve(args.raw_log)
     wandb_run = safe_resolve(args.wandb_run)
     checkpoint = safe_resolve(args.checkpoint_path)
+    launch_script = safe_resolve(args.launch_script)
+    launch_script_map = workspace_relative(args.launch_script_map) if args.launch_script and not args.no_update_launch_script_map else None
     training_csv = TRAINING_METRICS_FILE if args.raw_log and args.raw_log.is_file() else "null"
     return f"""# {args.run_id} Artifact Paths
 
@@ -618,12 +732,15 @@ Large artifacts are not copied by default.
 - training_metrics_csv: {training_csv}
 - wandb_run: {wandb_run or 'null'}
 - checkpoint_path: {checkpoint or 'null'}
+- launch_script: {launch_script or 'null'}
+- launch_script_map: {launch_script_map or 'null'}
 
 ## Notes
 
 - Checkpoints are path-only references.
 - Full wandb cache/binaries are path-only references.
 - Raw logs are path-only by default unless `--copy-log` was explicitly used.
+- Launch scripts are path-only references.
 """
 
 
@@ -693,6 +810,8 @@ def package(args: argparse.Namespace) -> int:
         warnings.append("raw log is missing; training_metrics.csv will not be written.")
     elif args.raw_log and not training_rows:
         warnings.append("raw log contains no parseable step metric lines; training_metrics.csv will contain only headers.")
+    if args.launch_script and not args.launch_script.is_file():
+        warnings.append("launch script path is missing or is not a file.")
     if not (config_src and config_src.is_file()):
         warnings.append("wandb config.yaml missing; would write a TODO placeholder.")
 
@@ -710,6 +829,7 @@ def package(args: argparse.Namespace) -> int:
             "behavior_logprob_available",
             "casa_diagnostics_enabled",
             "casa_projection_enabled",
+            "launch_script",
             "training_metrics_file",
             "training_metrics_rows",
             "training_metrics_columns",
@@ -723,6 +843,9 @@ def package(args: argparse.Namespace) -> int:
         print(f"  raw_log: {safe_resolve(args.raw_log) or 'null'}")
         print(f"  wandb_run: {safe_resolve(args.wandb_run) or 'null'}")
         print(f"  checkpoint_path: {safe_resolve(args.checkpoint_path) or 'null'}")
+        print(f"  launch_script: {safe_resolve(args.launch_script) or 'null'}")
+        if args.launch_script and not args.no_update_launch_script_map:
+            print(f"  launch_script_map: {safe_resolve(args.launch_script_map) or 'null'}")
         if args.raw_log:
             print("training_metrics:")
             print(f"  rows: {len(training_rows)}")
@@ -759,6 +882,10 @@ def package(args: argparse.Namespace) -> int:
     write_text(target / "notes.md", build_notes(args, experiment_id, family_id))
     write_text(target / "artifact_paths.md", build_artifact_paths(args))
     write_text(target / "metrics.json", json.dumps(metrics, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
+    try:
+        update_launch_script_map(args, experiment_id, family_id, metrics)
+    except RuntimeError as exc:
+        warnings.append(str(exc))
 
     print(f"Packaged manual run folder: {target}")
     for name in planned_files:
