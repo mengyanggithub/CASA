@@ -15,7 +15,7 @@ n_resp_per_prompt=${N_RESP_PER_PROMPT:-8}
 temperature=${TEMPERATURE:-1.0}
 top_p=${TOP_P:-1.0}
 top_k=${TOP_K:--1}
-rollout_mode=${ROLLOUT_MODE:-sync}
+rollout_mode=${ROLLOUT_MODE:-async}
 calculate_log_probs=${CALCULATE_LOG_PROBS:-True}
 
 max_prompt_length=${MAX_PROMPT_LENGTH:-1024}
@@ -41,7 +41,7 @@ total_epochs=${TOTAL_EPOCHS:-40}
 test_freq=${TEST_FREQ:-5}
 save_freq=${SAVE_FREQ:-10}
 
-project_name=${PROJECT_NAME:-verl_grpo_stale_gsm8k_math500}
+project_name=${PROJECT_NAME:-verl_grpo_casa_gsm8k_math500}
 exp_name=${EXP_NAME:-qwen2_5_math_7b_stale_tau${TAU}}
 ckpts_dir=${CKPTS_DIR:-checkpoints/${project_name}/${exp_name}}
 

@@ -126,6 +126,11 @@ def project_parameter_delta_euclidean(
     update_sq = like.clone()
     drift_sq = like.clone()
 
+    # Self-check: drift grads being all-None (with non-empty params) is the fingerprint of a
+    # severed gradient supply (e.g. autograd.grad on sharded mixed-precision FSDP params). Surface
+    # it explicitly so a silent no-op shows up in the logs instead of masquerading as baseline.
+    drift_grads_all_none = bool(params) and all(grad is None for grad in drift_grads)
+
     for param, old_param, drift_grad in zip(params, old_params, drift_grads):
         delta = (param.detach() - old_param.detach()).float()
         update_sq = update_sq + delta.pow(2).sum().to(dtype=dot.dtype)
@@ -155,6 +160,7 @@ def project_parameter_delta_euclidean(
             "casa/alignment": zero.item(),
             "casa/denominator_H": zero.item(),
             "casa/denominator_skip_rate": zero.item(),
+            "casa/drift_grads_all_none": 1.0 if drift_grads_all_none else 0.0,
         }
 
     coeffs = casa_strict_projection_coefficients(
@@ -200,4 +206,5 @@ def project_parameter_delta_euclidean(
         "casa/alignment": alignment.detach().item(),
         "casa/denominator_H": safe_h.detach().item(),
         "casa/denominator_skip_rate": coeffs["denominator_skip_rate"].detach().item(),
+        "casa/drift_grads_all_none": 1.0 if drift_grads_all_none else 0.0,
     }

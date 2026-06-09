@@ -15,6 +15,7 @@ n_resp_per_prompt=${N_RESP_PER_PROMPT:-8}
 temperature=${TEMPERATURE:-1.0}
 top_p=${TOP_P:-1.0}
 top_k=${TOP_K:--1}
+rollout_mode=${ROLLOUT_MODE:-async}
 
 max_prompt_length=${MAX_PROMPT_LENGTH:-1024}
 max_response_length=${MAX_RESPONSE_LENGTH:-2048}
@@ -76,6 +77,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=${ppo_micro_batch_size} \
     actor_rollout_ref.rollout.calculate_log_probs=True \
+    actor_rollout_ref.rollout.mode=${rollout_mode} \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.6 \

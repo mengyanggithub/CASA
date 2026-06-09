@@ -152,25 +152,57 @@ class DataParallelPPOActor(BasePPOActor):
         )
         return metrics
 
-    def _compute_casa_drift_grads(
+    def _compute_casa_drift_grads_fsdp(
         self,
         *,
-        log_prob: torch.Tensor,
-        behavior_log_prob: torch.Tensor,
-        response_mask: torch.Tensor,
-        params,
+        micro_batches,
+        casa_params,
+        temperature,
+        pad_token_id,
         normalizer,
     ):
-        drift_objective, drift_stats = huberized_k3_stats(
-            log_ratio=log_prob - behavior_log_prob.detach(),
-            response_mask=response_mask,
-            clip=self.config.casa_drift_clip,
-            normalizer=normalizer,
-        )
-        drift_grads = torch.autograd.grad(drift_objective, params, retain_graph=True, allow_unused=True)
-        detached_grads = [grad.detach().clone() if grad is not None else None for grad in drift_grads]
-        metrics = {key: value.detach().item() for key, value in drift_stats.items()}
-        return detached_grads, metrics
+        """Capture CASA drift gradients via a dedicated backward pass.
+
+        Under FSDP1 + mixed precision, ``torch.autograd.grad(drift, module.parameters())``
+        returns all-None: the autograd graph leaf is the all-gathered low-precision copy of
+        each parameter, not the persistent *sharded* FlatParameter exposed by
+        ``module.parameters()``. A dedicated ``drift.backward()`` instead routes through FSDP's
+        reduce-scatter hooks and populates ``param.grad`` in the sharded parameter space -- the
+        same space as the post-optimizer delta consumed by the Euclidean projection. (Verified
+        on an 8xH20 FSDP1+bf16 probe: autograd.grad -> all-None; backward -> sharded grad whose
+        shape matches ``param.detach() - old_param``.)
+
+        Must run BEFORE the policy-loss backward. We zero the optimizer grads on entry and exit
+        so drift and policy gradients never mix; drift grads are summed across micro-batches via
+        ordinary ``.grad`` accumulation (the per-micro-batch ``normalizer`` makes the sum equal
+        the mini-batch-level drift gradient).
+
+        Returns ``(drift_grads, drift_stats_list)``: ``drift_grads`` aligns with ``casa_params``
+        (sharded per-parameter gradients), ``drift_stats_list`` holds per-micro-batch detached
+        diagnostic stats for logging.
+        """
+        self.actor_optimizer.zero_grad(set_to_none=True)
+        drift_stats_list = []
+        for micro_batch in micro_batches:
+            micro_batch = micro_batch.to(get_device_id())
+            model_inputs = {**micro_batch.batch, **micro_batch.non_tensor_batch, "pad_token_id": pad_token_id}
+            response_mask = model_inputs["response_mask"]
+            _, log_prob = self._forward_micro_batch(
+                model_inputs, temperature=temperature, calculate_entropy=False
+            )
+            drift_objective, drift_stats = huberized_k3_stats(
+                log_ratio=log_prob - model_inputs["rollout_log_probs"].detach(),
+                response_mask=response_mask,
+                clip=self.config.casa_drift_clip,
+                normalizer=normalizer,
+            )
+            drift_objective.backward()
+            drift_stats_list.append({key: value.detach().item() for key, value in drift_stats.items()})
+        drift_grads = [
+            param.grad.detach().clone() if param.grad is not None else None for param in casa_params
+        ]
+        self.actor_optimizer.zero_grad(set_to_none=True)
+        return drift_grads, drift_stats_list
 
     def _forward_micro_batch(
         self, micro_batch, temperature, calculate_entropy=False
@@ -574,7 +606,7 @@ class DataParallelPPOActor(BasePPOActor):
         for _ in range(self.config.ppo_epochs):
             for batch_idx, mini_batch in enumerate(mini_batches):
                 casa_params = [p for p in self.actor_module.parameters() if p.requires_grad] if apply_casa_projection else None
-                casa_drift_grads = [None for _ in casa_params] if apply_casa_projection else None
+                casa_drift_grads = None
                 casa_drift_normalizer = None
                 if apply_casa_projection:
                     casa_drift_normalizer = mini_batch.batch["response_mask"].sum().detach().clamp_min(1)
@@ -586,6 +618,26 @@ class DataParallelPPOActor(BasePPOActor):
                         self.config.ppo_mini_batch_size // self.config.ppo_micro_batch_size_per_gpu
                     )
                     micro_batches = mini_batch.split(self.config.ppo_micro_batch_size_per_gpu)
+                micro_batches = list(micro_batches)
+
+                # CASA drift gradients require a dedicated backward pass under FSDP (see
+                # _compute_casa_drift_grads_fsdp): torch.autograd.grad returns all-None for
+                # sharded + mixed-precision params, so we route drift through .backward() to
+                # populate sharded param.grad in the same space as the post-optimizer delta.
+                casa_drift_stats = None
+                if apply_casa_projection:
+                    casa_drift_grads, casa_drift_stats_list = self._compute_casa_drift_grads_fsdp(
+                        micro_batches=micro_batches,
+                        casa_params=casa_params,
+                        temperature=temperature,
+                        pad_token_id=pad_token_id,
+                        normalizer=casa_drift_normalizer,
+                    )
+                    if casa_drift_stats_list:
+                        casa_drift_stats = {
+                            key: sum(d[key] for d in casa_drift_stats_list) / len(casa_drift_stats_list)
+                            for key in casa_drift_stats_list[0]
+                        }
 
                 self.actor_optimizer.zero_grad()
 
@@ -683,21 +735,8 @@ class DataParallelPPOActor(BasePPOActor):
                     else:
                         loss = policy_loss * loss_scale_factor
                     if apply_casa_projection:
-                        drift_grads, casa_metrics = self._compute_casa_drift_grads(
-                            log_prob=log_prob,
-                            behavior_log_prob=model_inputs["rollout_log_probs"],
-                            response_mask=response_mask,
-                            params=casa_params,
-                            normalizer=casa_drift_normalizer,
-                        )
-                        for idx, grad in enumerate(drift_grads):
-                            if grad is None:
-                                continue
-                            if casa_drift_grads[idx] is None:
-                                casa_drift_grads[idx] = grad
-                            else:
-                                casa_drift_grads[idx] = casa_drift_grads[idx] + grad
-                        micro_batch_metrics.update(casa_metrics)
+                        if casa_drift_stats is not None:
+                            micro_batch_metrics.update(casa_drift_stats)
                     elif use_casa_diagnostics:
                         casa_metrics = self._compute_casa_diagnostic_metrics(
                             loss=loss,
@@ -729,6 +768,23 @@ class DataParallelPPOActor(BasePPOActor):
                         all_reduce_fn=self._all_reduce_scalar_sum,
                     )
                     mini_batch_metrics.update(projection_metrics)
+                    # CASA self-check: projection must not be a silent no-op. A zero drift_norm
+                    # while the standalone Huberized K3 drift is clearly non-zero is the exact
+                    # fingerprint of severed drift gradients (all-None) under FSDP -- see the
+                    # E002 handoff. Fail loudly rather than silently degrading to baseline.
+                    drift_norm = projection_metrics.get("casa/drift_norm", 0.0)
+                    huber_drift = abs(casa_drift_stats.get("casa/huber_k3_drift", 0.0)) if casa_drift_stats else 0.0
+                    if drift_norm == 0.0 and huber_drift > 1e-6:
+                        raise RuntimeError(
+                            f"CASA projection no-op: casa/drift_norm=0 but casa/huber_k3_drift={huber_drift:.4g}. "
+                            "Drift gradients are all None -- FSDP param/grad space mismatch "
+                            "(autograd.grad cannot reach sharded mixed-precision params; see E002 handoff)."
+                        )
+                    if projection_metrics.get("casa/drift_grads_all_none", 0.0) > 0.0:
+                        raise RuntimeError(
+                            "CASA projection no-op: all drift gradients are None after the dedicated "
+                            "drift backward pass. FSDP did not populate sharded param.grad (see E002 handoff)."
+                        )
                 append_to_dict(metrics, mini_batch_metrics)
         self.actor_optimizer.zero_grad()
         return metrics
