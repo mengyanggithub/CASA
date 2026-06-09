@@ -6,29 +6,29 @@
     "file": "docs/CODEBASE_ENTRYPOINTS.md",
     "updated_at": "2026-05-21",
     "scope": "codebase_map_only_no_training_code_change_no_training_run",
-    "finding": "codebase map 时 verl_sql/ 未发现 stale queue；本轮已通过 CCL-000 实现 stale_iteration 队列机制，但当前没有有效 baseline run 记录。",
+    "finding": "codebase map 时 verl_sql/ 未发现 stale queue；本轮已通过 CCL-000 实现 stale_iteration 队列机制，并已用 CASA-v1_E000_R002 建立当前 tau=16 baseline anchor。",
     "behavior_logprob_note": "E001/E002 canonical CASA drift 需要 behavior log-prob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。"
   },
   "items": [
     {
-      "priority": 1,
+      "priority": 0,
       "experiment_id": "CASA-v1_E000",
       "family_id": "CASA-v1",
       "title": "Baseline reconstruction / baseline anchoring",
-      "status": "needs_rerun",
+      "status": "accepted",
       "codebase_map_file": "docs/CODEBASE_ENTRYPOINTS.md",
       "hypothesis": "在实现 CASA 前，必须先固定 stale baseline、配置、commit、指标和日志口径，避免后续结果无法归因。",
       "required_code_change": "CCL-000",
       "plan_file": "experiments/plans/CASA-v1_E000_baseline_reconstruction.md",
-      "manual_run_required": true,
-      "expected_information_gain": "重新建立后续所有 CASA 实验的可比较 baseline 锚点。",
-      "risk": "当前没有有效 baseline run；后续 E001/E002/E003 不能使用已移除的 R001 作为比较锚点。",
+      "manual_run_required": false,
+      "expected_information_gain": "已提供当前 tau=16 E002 smoke 的可比较 baseline 锚点；最终 paper baseline 仍需要多 seed / full target steps。",
+      "risk": "CASA-v1_E000_R002 是 single-seed/interrupted run，只能作为当前工程迭代 anchor；不能当作最终 paper baseline。",
       "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，patch review 已 pass，但仍需要有效 manual run 验证 baseline 路径。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-000.md",
-      "stop_condition": "有效 E000 baseline package 和 analysis 重新建立前，不推进后续 CASA 结果归因。"
+      "stop_condition": "已满足当前 tau=16 smoke comparison；若进入论文级结论，需要重新跑 full target / multi-seed baseline。"
     },
     {
-      "priority": 2,
+      "priority": 1,
       "experiment_id": "CASA-v1_E001",
       "family_id": "CASA-v1",
       "title": "Staleness alignment diagnostic, no projection",
@@ -38,24 +38,24 @@
       "plan_file": "experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md",
       "manual_run_required": true,
       "expected_information_gain": "验证 CASA 的核心 failure mode 是否成立，且不改变训练行为。",
-      "risk": "如果 drift proxy 噪声过大，可能导致诊断 inconclusive。",
+      "risk": "E002_R002 已显示 projection arithmetic 自洽但训练坍塌；需要 projection-disabled diagnostic control 来判断 collapse 来自 projection 还是同 commit / diagnostic overhead。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-001.md",
       "stop_condition": "如果 alignment 与 KL spike / validation dip 完全无关，则不应继续扩大 CASA projection 实验。"
     },
     {
-      "priority": 3,
+      "priority": 2,
       "experiment_id": "CASA-v1_E002",
       "family_id": "CASA-v1",
       "title": "CASA-minimal projection smoke / proof-of-concept",
-      "status": "waiting_for_manual_run",
+      "status": "needs_ablation",
       "hypothesis": "最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。",
       "required_code_change": "CCL-002",
       "plan_file": "experiments/plans/CASA-v1_E002_casa_minimal_projection.md",
       "manual_run_required": true,
-      "expected_information_gain": "验证 projection 机制本身是否自洽，避免把 default / enhanced 组件混进第一轮。",
-      "risk": "人工 run 仍需验证 optimizer displacement 符号、strict branch 日志、projection_strength 和 throughput regression。",
+      "expected_information_gain": "当前 E002_R002 已验证 projection arithmetic 自洽但 zero-budget always-on projection 训练失败；下一步应定位可用 budget/frequency/strength 区间。",
+      "risk": "如果继续用 zero-budget projection，可能重复 reward/eval/response-length collapse；如果直接进 E003，会把 minimal failure 与 default layer 混在一起。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-002.md",
-      "stop_condition": "如果无法可靠记录 drift_pred_before / drift_pred_after / denominator_H / denominator_skip_rate，则先暂停主实验，回到诊断和代码审查。"
+      "stop_condition": "E002 non-collapsing ablation 通过前，不进入 E003；必须保留 drift_pred_before / drift_pred_after / denominator_H / denominator_skip_rate，并监控 response_length clip ratio。"
     },
     {
       "priority": 4,
@@ -68,8 +68,8 @@
       "plan_file": "experiments/plans/CASA-v1_E003_casa_default_layer_mvp.md",
       "manual_run_required": true,
       "expected_information_gain": "验证 paper/default 实现是否优于 minimal projection 和 stale baseline。",
-      "risk": "sqrt-Fisher-derived metric、risk-adaptive budget 和 layer budget 可能引入额外归因风险。",
-      "stop_condition": "如果 E002 minimal projection 未通过符号和 drift_pred_after 检查，则不进入 E003。"
+      "risk": "sqrt-Fisher-derived metric、risk-adaptive budget 和 layer budget 可能引入额外归因风险；当前 E002_R002 已因 zero-budget collapse 转为 needs_ablation。",
+      "stop_condition": "如果 E002 minimal projection 没有找到 non-collapsing 配置，则不进入 E003。"
     },
     {
       "priority": 5,

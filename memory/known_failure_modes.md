@@ -71,3 +71,11 @@
 症状：run 有 eval accuracy、wandb summary 和 checkpoint，但 completion 规则没有写清楚，导致已满足人工完成阈值的 baseline 被误判为 partial / needs_rerun。
 
 应对：E000 baseline 的 run notes 和 analysis 必须写明人工完成阈值。本轮规则为超过 200 step 即视为完成；seed 缺失、KL spike count 缺失和成本指标缺失应作为比较限制记录，但不自动否定单次 baseline anchor。
+
+## FM013：zero-budget projection 数学自洽但训练坍塌
+
+症状：`drift_pred_after <= b_B`、`denominator_H` 和 `denominator_skip_rate` 都自洽，但 `projection_rate` 接近 1，`projection_strength` 偏高，MATH-500 / reward 快速坍塌，response length clip ratio 升高到接近 max-length regime。
+
+当前证据：`CASA-v1_E002_R002` 中 162/163 个 projection step 的 `drift_pred_before>0`，`drift_pred_after>1e-6` 为 0/163，`projection_rate` mean=0.867；但 eval 在 step 150/155 为 0.000、step 160 为 0.008，且 throughput regression 明显。
+
+应对：不要把 projection arithmetic 通过误判为 E002 accepted。先做 projection-disabled diagnostic control；再做 nonzero budget、低 projection frequency、projection_strength cap、high-risk-only projection 和 response_length clip abort/alert ablation。E002 non-collapsing 前不进入 E003。

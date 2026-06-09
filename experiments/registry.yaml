@@ -4,10 +4,11 @@ notes: 字段名和状态枚举保留英文，便于 Codex / 脚本读取；说�
 current:
   active_family: CASA-v1
   current_best_run: null
-  current_baseline_run: null
-  next_experiment: CASA-v1_E000
+  current_baseline_run: CASA-v1_E000_R002
+  next_experiment: CASA-v1_E002
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
+  launch_scripts_file: experiments/launch_scripts.yaml
 families:
   CASA-v0-legacy:
     status: archived
@@ -21,6 +22,7 @@ families:
     source_file: references/CASA_New_Idea_decoupled_revised_final.md
     decomposition_file: references/CASA_complexity_decomposition_checked.md
     codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
+    launch_scripts_file: experiments/launch_scripts.yaml
     legacy_source_file: references/CASA_New_Idea_decoupled.md
     parent_family: CASA-v0-legacy
     parent_commit: null
@@ -39,27 +41,31 @@ experiments:
   CASA-v1_E000:
     family_id: CASA-v1
     title: Baseline reconstruction / baseline anchoring
-    status: needs_rerun
+    status: accepted
     layer: baseline
     plan_file: experiments/plans/CASA-v1_E000_baseline_reconstruction.md
     prep:
       codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
       codebase_map_date: 2026-05-21
-      finding: codebase map 时 verl_sql/ 未发现 stale_iteration / stale_data_queue；本轮已按 E000_stale_impl 通过 CCL-000 实现 stale queue，但当前没有有效 baseline run 记录。
+      finding: codebase map 时 verl_sql/ 未发现 stale_iteration / stale_data_queue；本轮已按 E000_stale_impl 通过 CCL-000 实现 stale queue，并已用 CASA-v1_E000_R002 形成 tau=16 baseline anchor。
       likely_code_files:
       - verl_sql/verl/protocol.py
       - verl_sql/verl/trainer/ppo/ray_trainer.py
       - verl_sql/examples/grpo_trainer/
       blockers:
-      - CCL-000 patch review 已 pass；先前登记的错误 baseline run 已按用户要求从有效实验记录中移除，E000 需要重新登记或重跑有效 baseline。
+      - CCL-000 patch review 已 pass；先前登记的错误 baseline run 已按用户要求从有效实验记录中移除；CASA-v1_E000_R002 已作为当前 tau=16 baseline anchor，但仍是 single-seed/interrupted run，不是最终 paper baseline。
       - CASA-v1 后续 E001/E002 需要 behavior_logprob；E000 launch 脚本已显式设置 actor_rollout_ref.rollout.calculate_log_probs=True，人工覆盖参数时必须保留。
     hypothesis: 实现 CASA 前必须先固定 stale baseline、配置、commit、数据/eval 口径和核心稳定性指标。
     code_changes:
     - CCL-000
-    runs: []
-    baseline_run: null
-    decision: null
-    analysis_files: []
+    - CCL-004
+    runs:
+    - CASA-v1_E000_R002
+    baseline_run: CASA-v1_E000_R002
+    decision: accepted
+    analysis_files:
+    - analysis/run_summaries/CASA-v1_E000_R002.md
+    - analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
   CASA-v1_E001:
     family_id: CASA-v1
     title: Staleness alignment diagnostic, no projection
@@ -76,16 +82,19 @@ experiments:
   CASA-v1_E002:
     family_id: CASA-v1
     title: CASA-minimal projection smoke / proof-of-concept
-    status: waiting_for_manual_run
+    status: needs_ablation
     layer: CASA-minimal
     plan_file: experiments/plans/CASA-v1_E002_casa_minimal_projection.md
     hypothesis: 最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。
     code_changes:
     - CCL-002
-    runs: []
-    baseline_run: null
-    decision: null
-    analysis_files: []
+    runs:
+    - CASA-v1_E002_R002
+    baseline_run: CASA-v1_E000_R002
+    decision: rejected
+    analysis_files:
+    - analysis/run_summaries/CASA-v1_E002_R002.md
+    - analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
   CASA-v1_E003:
     family_id: CASA-v1
     title: CASA-default layer MVP
@@ -156,7 +165,40 @@ code_changes:
     commit: null
     review_file: null
     verified_by_runs: []
-runs: {}
+  CCL-004:
+    status: accepted
+    experiment_id: CASA-v1_E000
+    summary: 增加 manual run launch-script provenance tracking：experiments/launch_scripts.yaml、packager --launch-script、metrics/artifact_paths/notes 记录；不修改训练代码或 eval 语义。
+    branch: null
+    commit: null
+    review_file: code_reviews/codex_patch_reviews/CCL-004.md
+    verified_by_runs: []
+runs:
+  CASA-v1_E000_R002:
+    family_id: CASA-v1
+    experiment_id: CASA-v1_E000
+    status: accepted
+    layer: baseline
+    commit: c17b8b0a093f8cc2a3db9c5642a5ef70cf4e5660
+    launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau16.sh
+    result_dir: results/manual_runs/CASA-v1_E000_R002
+    metrics_file: results/manual_runs/CASA-v1_E000_R002/metrics.json
+    analysis_file: analysis/run_summaries/CASA-v1_E000_R002.md
+    comparison_file: analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+    summary: tau=16 single-seed stale baseline anchor；step 264/280 后 SIGTERM，但超过本轮 200-step 完成阈值，eval best=0.770，last recorded eval=0.762。
+  CASA-v1_E002_R002:
+    family_id: CASA-v1
+    experiment_id: CASA-v1_E002
+    status: rejected
+    layer: CASA-minimal
+    baseline_run: CASA-v1_E000_R002
+    commit: 35386644a34fc87fa8dc16d2afb939f8ba9d6a33
+    launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau16.sh
+    result_dir: results/manual_runs/CASA-v1_E002_R002
+    metrics_file: results/manual_runs/CASA-v1_E002_R002/metrics.json
+    analysis_file: analysis/run_summaries/CASA-v1_E002_R002.md
+    comparison_file: analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+    summary: zero-budget CASA-minimal projection arithmetic 自洽，drift_pred_after 基本压到 0，但 eval 在 step 150-160 崩到 0.000/0.008，throughput regression 明显；当前配置 rejected，E002 转 needs_ablation。
 tags:
   recommended_start_tag: baseline/CASA-v1-start
   recommended_best_tag: null

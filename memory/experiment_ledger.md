@@ -14,11 +14,17 @@ CASA-v1
 
 ## 当前 best run
 
-当前没有有效 best run。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已不再作为有效 run。
+当前没有有效 CASA candidate best run。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已不再作为有效 run；`CASA-v1_E002_R002` 已分析为当前 zero-budget minimal 配置的 rejected run。
 
 ## 当前 baseline run
 
-当前没有有效 baseline run。`CASA-v1_E000` 需要重新登记或重跑有效 stale baseline 后，才能作为后续 CASA run 的比较锚点。
+当前 baseline run：
+
+```text
+CASA-v1_E000_R002
+```
+
+该 run 是 tau=16 single-seed stale baseline anchor，step 264/280 后 SIGTERM，但超过本轮 `memory/known_failure_modes.md` 记录的 200-step 完成阈值。它可作为 E002_R002 的当前比较锚点，但不是最终 paper baseline。
 
 ---
 
@@ -223,17 +229,37 @@ needs_rerun
 
 ### Manual Run
 
-当前没有有效手动 run 记录。下一次登记时，应使用新的 run id，并在 `metrics.json` 中明确 `staleness_tau`、seed、commit、config hash 和 behavior log-prob availability。
+当前有效手动 run：
+
+```text
+CASA-v1_E000_R002
+```
+
+关键结果：
+
+- tau=16；
+- config seed / data_loader_seed = 42；
+- behavior/current log-prob 在 CSV 中均为 available；
+- step 264/280 后 SIGTERM；
+- MATH-500 eval best = 0.770，last recorded eval = 0.762；
+- baseline 有 KL / response length transient spike，但 step 201-264 训练 reward 和 eval 恢复。
 
 ### Result / Analysis / Decision
 
-当前没有有效分析文件或 accepted decision。
+分析文件：
 
 ```text
-decision: null
+analysis/run_summaries/CASA-v1_E000_R002.md
+analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
 ```
 
-下一步：重新 package 或重跑 E000 baseline。后续 E001/E002/E003 不能使用已移除的 R001 作为比较锚点。
+Decision：
+
+```text
+decision: accepted
+```
+
+下一步：后续 E001/E002 tau=16 分析可以使用 `CASA-v1_E000_R002` 作为当前有限 baseline anchor；最终论文级 baseline 仍需要多 seed / full target steps。
 
 ---
 
@@ -292,7 +318,7 @@ experiments/plans/CASA-v1_E002_casa_minimal_projection.md
 ### 状态
 
 ```text
-waiting_for_manual_run
+needs_ablation
 ```
 
 ### Required Code Change
@@ -301,7 +327,35 @@ waiting_for_manual_run
 
 ### Decision
 
-等待 E002 手动 run。E002 结果必须先通过 projection sanity：`drift_pred_after <= b_B` 或显著低于 `drift_pred_before`、strict branch / denominator logs 自洽、且 main eval 不显著恶化；否则不进入 E003。
+手动 run：
+
+```text
+CASA-v1_E002_R002
+```
+
+分析文件：
+
+```text
+analysis/run_summaries/CASA-v1_E002_R002.md
+analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+```
+
+关键结果：
+
+- projection arithmetic 通过：162/163 step 的 `drift_pred_before>0`，`drift_pred_after>1e-6` 为 0/163，`denominator_skip_rate>0` 为 0/163；
+- projection 过于频繁：`projection_rate` mean = 0.867，106/163 step 为 1.0；
+- E002 eval collapse：best 0.724 at step 90，但 step 150/155 为 0.000，step 160 为 0.008；
+- 同步对比 E000_R002：step 160 baseline eval = 0.768，E002_R002 = 0.008；
+- throughput 从 baseline common-prefix 1090.1 tokens/s 降到 721.1 tokens/s，`update_actor` time 约 2.04x。
+
+Decision：
+
+```text
+decision: rejected
+experiment_status: needs_ablation
+```
+
+结论：当前 zero-budget CASA-minimal 配置失败。它证明 strict half-space projection 可以执行，但不证明 CASA 训练有效；不能进入 E003。下一步应做 projection-disabled diagnostic control、非零 budget / projection frequency / projection_strength cap ablation。
 
 ---
 

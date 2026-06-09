@@ -102,3 +102,28 @@ analysis_file: null
 ```
 
 理由：用户在 2026-06-01 明确说明该 run 跑错，要求先删除当前 `CASA-v1_E000_R001` 实验记录，并保留 `log` 开头的原始日志文件。因此该 run 不再作为 CASA-v1 的 baseline anchor；`current_baseline_run` 和 `current_best_run` 置空，`next_experiment` 回到 `CASA-v1_E000`，等待重新登记或重跑有效 baseline。
+
+## D009：接受 CASA-v1_E000_R002 作为当前 tau=16 baseline anchor
+
+```text
+date: 2026-06-09
+status: accepted
+run_id: CASA-v1_E000_R002
+analysis_file: analysis/run_summaries/CASA-v1_E000_R002.md
+comparison_file: analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+```
+
+理由：`CASA-v1_E000_R002` 使用 tau=16 stale baseline、Qwen2.5-Math-7B、GSM8K train、MATH-500 eval、GRPO，并在 config 中记录 seed/data_loader_seed=42。该 run 在 step 264/280 后 SIGTERM，但超过本轮 200-step 完成阈值；MATH-500 eval best=0.770，last recorded eval=0.762。它可以作为当前 tau=16 E002 smoke 的有限 baseline anchor，但不是最终 paper-level 多 seed baseline。
+
+## D010：拒绝 CASA-v1_E002_R002 zero-budget minimal 配置并暂停进入 E003
+
+```text
+date: 2026-06-09
+status: rejected
+run_id: CASA-v1_E002_R002
+experiment_status: needs_ablation
+analysis_file: analysis/run_summaries/CASA-v1_E002_R002.md
+comparison_file: analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+```
+
+理由：`CASA-v1_E002_R002` 的 strict projection arithmetic 自洽：`drift_pred_after` 基本被压到 0，`denominator_skip_rate` 为 0，projection logs 完整。但 main eval 在 step 150-160 崩到 0.000/0.008，response length clipping 进入高风险区，throughput 与 actor update time 明显退化。该结果说明当前 always-on zero-budget CASA-minimal 配置失败，不能进入 `CASA-v1_E003` default layer。下一步应回到 E001 diagnostic / E002 budget-frequency-strength ablation。
