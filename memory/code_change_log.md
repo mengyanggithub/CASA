@@ -213,3 +213,44 @@ review_file: code_reviews/codex_patch_reviews/CCL-004.md
 - 人工 run 如果忘记传 `--launch-script`，历史映射仍会缺失；packager 已在 notes 里保留 TODO，并支持后续补录；
 - `canonical_scripts` 按脚本名中的 `tauN` 自动推断 key；复杂 wrapper 或额外 override 仍需要在 run notes 中说明；
 - launch script map 记录的是路径引用，不冻结脚本内容；需要完全复现实验时仍应结合 commit / artifact / notes。
+
+---
+
+## CCL-005：E002 control / budget ablation launch wrappers
+
+```text
+status: accepted
+linked_experiment: CASA-v1_E002
+branch: null
+commit: null
+review_file: code_reviews/codex_patch_reviews/CCL-005.md
+```
+
+### 目的
+
+为 E002_R003 / E002_R004 提供可直接人工运行的 tau=16 launch wrappers，先验证 E002_R002 的失败是否来自 projection 本身，再测试 nonzero budget 是否能避免 zero-budget collapse。
+
+### 实际改动范围
+
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e002_projection_off_tau16.sh`：显式设置 `USE_CASA=false`、`CASA_APPLY_PROJECTION=false`、`USE_CASA_DIAGNOSTICS=false`，作为同代码路径的 projection-off control；
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_budget005_tau16.sh`：设置 `USE_CASA=true`、`CASA_APPLY_PROJECTION=true`、`CASA_BUDGET=0.05`，作为 first nonzero-budget CASA-minimal ablation；
+- 修正 tau16 stale launch script 顶部注释中的 tau typo；
+- 更新 `experiments/launch_scripts.yaml` 和 `experiments/registry.yaml`，登记 CCL-005 和两个 planned launch wrappers。
+
+### 明确未改
+
+- 未修改 actor loss、optimizer、reward、eval、数据切分、behavior log-prob 语义或 CASA projection 数学；
+- 未启动训练；
+- 未进入 E003/default/enhanced/system 层。
+
+### 本地验证
+
+- `bash -n` 通过两个新增 wrappers 和 tau16 stale script；
+- `experiments/registry.yaml`、`experiments/launch_scripts.yaml` 可被 `yaml.safe_load` 解析；
+- `git diff --check` 通过本次变更文件。
+
+### 主要风险
+
+- R003 只验证 projection-off control；如果它也 collapse，说明问题可能来自同 commit / launch /环境，而不是 projection budget；
+- R004 的 `0.05` 是根据 E002_R002 早期 healthy window 的 `drift_pred_before` p90 近似选择，不保证一次命中；
+- 两个脚本都仍是 single-seed tau=16，不足以形成 paper-level accepted 结论。

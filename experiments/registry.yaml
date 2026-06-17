@@ -88,6 +88,7 @@ experiments:
     hypothesis: 最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。
     code_changes:
     - CCL-002
+    - CCL-005
     runs:
     - CASA-v1_E002_R002
     baseline_run: CASA-v1_E000_R002
@@ -172,6 +173,14 @@ code_changes:
     branch: null
     commit: null
     review_file: code_reviews/codex_patch_reviews/CCL-004.md
+    verified_by_runs: []
+  CCL-005:
+    status: accepted
+    experiment_id: CASA-v1_E002
+    summary: 新增 E002_R003 projection-off control 和 E002_R004 budget=0.05 CASA-minimal tau16 launch wrappers；不修改训练逻辑、eval 口径或 projection 数学。
+    branch: null
+    commit: null
+    review_file: code_reviews/codex_patch_reviews/CCL-005.md
     verified_by_runs: []
 runs:
   CASA-v1_E000_R002:

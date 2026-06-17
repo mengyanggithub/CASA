@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -x
 
-# GRPO + stale experiment: tau=64.
+# GRPO + stale experiment: tau=16.
 
 TAU=16
 
