@@ -2,6 +2,14 @@
   "queue_version": "3.0-revised-final-initialized",
   "language": "zh-CN",
   "notes": "状态字段和 ID 保留英文枚举，以便 Codex / 脚本稳定读取；说明文字使用中文。",
+  "family_status": {
+    "CASA-v1": "frozen",
+    "frozen_reason": "single-seed clearly negative result under resource constraints",
+    "frozen_date": "2026-06-18",
+    "frozen_decision": "D011",
+    "active_next_experiment": null,
+    "note": "CASA-v1 已 frozen，active queue 中没有 CASA-v1 next experiment。E002 CASA-minimal projection 在 tau=16 单 seed 上明显负向（机制正确、非 bug）；E001/E003 从未运行，假设保持 inconclusive。这不是多 seed 统计证伪，也不开 CASA-v2。任何 seed 复跑 / budget 扫描 / 更高 tau 只记录在 deferred_revalidation，不进入 active queue，且仅在未来资源充足时考虑。"
+  },
   "codebase_map": {
     "file": "docs/CODEBASE_ENTRYPOINTS.md",
     "updated_at": "2026-05-21",
@@ -16,6 +24,7 @@
       "family_id": "CASA-v1",
       "title": "Baseline reconstruction / baseline anchoring",
       "status": "accepted",
+      "frozen_with_family": true,
       "codebase_map_file": "docs/CODEBASE_ENTRYPOINTS.md",
       "hypothesis": "在实现 CASA 前，必须先固定 stale baseline、配置、commit、指标和日志口径，避免后续结果无法归因。",
       "required_code_change": "CCL-000",
@@ -23,7 +32,6 @@
       "manual_run_required": false,
       "expected_information_gain": "已提供当前 tau=16 E002 smoke 的可比较 baseline 锚点；最终 paper baseline 仍需要多 seed / full target steps。",
       "risk": "CASA-v1_E000_R002 是 single-seed/interrupted run，只能作为当前工程迭代 anchor；不能当作最终 paper baseline。",
-      "preimplementation_note": "codebase map 显示当前 verl_sql/ 没有 stale_iteration 队列实现；已按 references/E000_stale_impl.md 通过 CCL-000 实现 stale queue，patch review 已 pass，但仍需要有效 manual run 验证 baseline 路径。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-000.md",
       "stop_condition": "已满足当前 tau=16 smoke comparison；若进入论文级结论，需要重新跑 full target / multi-seed baseline。"
     },
@@ -32,44 +40,49 @@
       "experiment_id": "CASA-v1_E001",
       "family_id": "CASA-v1",
       "title": "Staleness alignment diagnostic, no projection",
-      "status": "waiting_for_manual_run",
+      "status": "frozen",
+      "frozen_with_family": true,
+      "decision": "inconclusive",
       "hypothesis": "在不启用 projection 的情况下，m_B(u_0) / alignment 可以解释 KL spike、ratio tail 或 validation dip。",
       "required_code_change": "CCL-001",
       "plan_file": "experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md",
       "manual_run_required": true,
-      "expected_information_gain": "验证 CASA 的核心 failure mode 是否成立，且不改变训练行为。",
-      "risk": "E002_R002 已显示 projection arithmetic 自洽但训练坍塌；需要 projection-disabled diagnostic control 来判断 collapse 来自 projection 还是同 commit / diagnostic overhead。",
-      "review_file": "code_reviews/codex_patch_reviews/CCL-001.md",
-      "stop_condition": "如果 alignment 与 KL spike / validation dip 完全无关，则不应继续扩大 CASA projection 实验。"
+      "status_note": "代码（CCL-001）已就绪并通过 review，但从未人工运行。family frozen（D011）后，CASA 核心 alignment 前提保持 inconclusive（未测），非证伪。",
+      "review_file": "code_reviews/codex_patch_reviews/CCL-001.md"
     },
     {
       "priority": 2,
       "experiment_id": "CASA-v1_E002",
       "family_id": "CASA-v1",
       "title": "CASA-minimal projection smoke / proof-of-concept",
-      "status": "needs_ablation",
+      "status": "frozen",
+      "frozen_with_family": true,
+      "decision": "rejected",
       "hypothesis": "最小 half-space projection 能让 drift_pred_after <= b_B 或显著低于 drift_pred_before，并降低 spike 风险。",
       "required_code_change": "CCL-002",
       "plan_file": "experiments/plans/CASA-v1_E002_casa_minimal_projection.md",
       "manual_run_required": true,
-      "expected_information_gain": "当前 E002_R002 已验证 projection arithmetic 自洽但 zero-budget always-on projection 训练失败；下一步应定位可用 budget/frequency/strength 区间。",
-      "risk": "如果继续用 zero-budget projection，可能重复 reward/eval/response-length collapse；如果直接进 E003，会把 minimal failure 与 default layer 混在一起。",
-      "review_file": "code_reviews/codex_patch_reviews/CCL-002.md",
-      "stop_condition": "E002 non-collapsing ablation 通过前，不进入 E003；必须保留 drift_pred_before / drift_pred_after / denominator_H / denominator_skip_rate，并监控 response_length clip ratio。"
+      "outcome": "机制 smoke 通过（projection 算术自洽：drift_pred_after <= b_B、denominator_skip_rate=0、drift_grads_all_none=0），但在 tau=16 单 seed 上启用 projection 明显负向。empirical=clearly_negative，confidence=medium，scientific=contradicted_on_observed_run，practical=freeze_due_to_negative_result_and_resource_limit。",
+      "runs_executed": ["CASA-v1_E002_R002 (proj on, b=0 -> 坍塌)", "CASA-v1_E002_R003 (proj off control -> 健康)", "CASA-v1_E002_R004 (proj on, b=0.05 -> 净负)"],
+      "provenance_resolved": "已澄清（2026-06-18）：E002_R002 运行时工作区已应用 FSDP drift-gradient fix，只是该 fix 在 run 之后才作为 commit 4f3131f 提交。证据：R002 的 training_metrics.csv 含只有修复版才会产生的 casa/drift_grads_all_none 列（全 0，163 行），且其 casa/* 列集与 post-fix 的 R004 逐字一致；E000_R002 / R003（无 CASA 或关投影）只有 105 列、无该列。结论：registry 中 R002 的 commit 字段 3538664 记录的是 HEAD，不是运行时代码状态；无 pre-fix 实现 confounder。",
+      "report_files": ["reports/milestones/CASA-v1_single_seed_negative_retrospective.md", "analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md"],
+      "abandoned_runs": [
+        {"run_id": "CASA-v1_E002_R005", "status": "abandoned", "reason": "原设计为 post-fix budget=0 gating re-run，用于区分 R002 坍塌是 pre-fix bug 还是方法失败。provenance 澄清后该问题无需 disambiguate（R002 本就跑在修复代码上），R005 与 R002 配置/代码/seed 完全相同，纯冗余。用户 2026-06-18 决定不跑；相关 launch wrapper / CCL-006 / registry 条目已撤回。"}
+      ]
     },
     {
       "priority": 4,
       "experiment_id": "CASA-v1_E003",
       "family_id": "CASA-v1",
       "title": "CASA-default layer MVP",
-      "status": "planned",
+      "status": "frozen",
+      "frozen_with_family": true,
+      "decision": "inconclusive",
       "hypothesis": "CASA-default layer 相对 minimal / baseline 改善 stability-performance trade-off，且 throughput regression 可接受。",
       "required_code_change": "CCL-003",
       "plan_file": "experiments/plans/CASA-v1_E003_casa_default_layer_mvp.md",
       "manual_run_required": true,
-      "expected_information_gain": "验证 paper/default 实现是否优于 minimal projection 和 stale baseline。",
-      "risk": "sqrt-Fisher-derived metric、risk-adaptive budget 和 layer budget 可能引入额外归因风险；当前 E002_R002 已因 zero-budget collapse 转为 needs_ablation。",
-      "stop_condition": "如果 E002 minimal projection 没有找到 non-collapsing 配置，则不进入 E003。"
+      "status_note": "从未运行；CCL-003 从未实现。E002 minimal 在 tau=16 单 seed 上明显负向且 family frozen（D011），按计划前置条件不进入 E003。default-layer 假设保持 inconclusive（未测），非证伪。"
     },
     {
       "priority": 5,
@@ -77,13 +90,12 @@
       "family_id": "CASA-v1",
       "title": "Enhanced risk controller ablation",
       "status": "deferred",
+      "frozen_with_family": true,
       "hypothesis": "Omega_B、log1p、local/global layer budget 和 strict branch variants 的贡献需要在 default layer 之后单独消融。",
       "required_code_change": null,
       "plan_file": "experiments/plans/CASA-v1_E004_risk_controller_ablation.md",
       "manual_run_required": true,
-      "expected_information_gain": "分离 enhanced risk controller 的真实贡献。",
-      "risk": "过早执行会让失败难以归因。",
-      "stop_condition": "只有 E003 有可解释 signal 后才进入。"
+      "stop_condition": "family frozen；只有 E003 有可解释 signal 后才进入。当前不排期。"
     },
     {
       "priority": 6,
@@ -91,13 +103,23 @@
       "family_id": "CASA-v1",
       "title": "System extensions / appendix",
       "status": "deferred",
+      "frozen_with_family": true,
       "hypothesis": "CASA-k、multi-version top-k constraints 和 active-set small QP 属于 system / appendix extension。",
       "required_code_change": null,
       "plan_file": "experiments/plans/CASA-v1_E005_system_extensions.md",
       "manual_run_required": true,
-      "expected_information_gain": "评估低成本 amortized control 和 asynchronous system 扩展。",
-      "risk": "不继承 exact per-step fixed-batch projection guarantee，过早执行会混淆核心 claim。",
-      "stop_condition": "只有 CASA-default 已有稳定正向结果后才进入。"
+      "stop_condition": "family frozen；只有 CASA-default 已有稳定正向结果后才进入。当前不排期。"
     }
-  ]
+  ],
+  "deferred_revalidation": {
+    "status": "deferred",
+    "applies_to": "CASA-v1",
+    "note": "以下是未来资源充足时可选的 CASA-v1 重新验证路径。status 固定为 deferred，不进入 active queue，不在当前排期。记录它们是为了保留信息，不是请求执行；当前明确不补 seed、不 rerun。若未来真要重启，应先按多 seed 标准重新评估、并优先补 E001（CASA 核心前提从未测过）。",
+    "options": [
+      {"kind": "seed_replicate", "desc": "多 seed 复核单 seed 负结果（R002 budget=0、R004 budget=0.05 于其它 seed）。仅为确认 confidence，不改变当前 freeze。", "needs_code_change": false},
+      {"kind": "E001_alignment_diagnostic", "desc": "先补从未运行的 E001：验证 m_B(u_0)/alignment 是否真能解释 KL spike / ratio tail / validation dip。这是 CASA 核心前提，目前 inconclusive。", "needs_code_change": false, "note": "CCL-001 代码已就绪。"},
+      {"kind": "higher_tau", "desc": "在 baseline 本身会崩的更高 staleness（tau 64/128）上测 CASA；tau=16 baseline 已稳定，缺乏 CASA 发挥空间。", "needs_code_change": false, "note": "需先有对应 tau 的 stale baseline anchor。"},
+      {"kind": "budget_sweep_up", "desc": "budget ∈ {0.1, 0.2} 扩展 budget-vs-collapse 曲线（0 由 R002、0.05 由 R004 覆盖）。", "needs_code_change": false}
+    ]
+  }
 }

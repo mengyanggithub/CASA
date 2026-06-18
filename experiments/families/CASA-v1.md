@@ -3,8 +3,18 @@
 ## 状态
 
 ```text
-active
+frozen
 ```
+
+```text
+frozen_reason: single-seed clearly negative result under resource constraints
+frozen_date: 2026-06-18
+frozen_decision: D011
+```
+
+冻结含义：在当前设置（tau=16、Qwen2.5-Math-7B、GSM8K→MATH-500、GRPO）和当前单一 seed 下，CASA-minimal projection 明显负向，继续投入的预期价值不足，因此停止该路线。这**不是**多 seed 统计证伪，也**不**自动开启 CASA-v2。核心假设标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）或 `inconclusive`（E001 alignment 前提、E003 default layer，均未运行）。
+
+详见 `reports/milestones/CASA-v1_single_seed_negative_retrospective.md` 和 `analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md`。
 
 ## Sources
 
@@ -84,3 +94,20 @@ Deferred：
 - 关键指标依赖错误 eval 口径；
 - 代码改动无法从失败 patch 中隔离；
 - 新机制不再是 counterfactual alignment，而是完全不同方法。
+
+## 冻结结论（2026-06-18，D011）
+
+CASA-v1 已在 `frozen` 状态。实际触发的不是上面任何一条的多 seed 版本，而是 **资源受限下的单 seed 明显负结果**：
+
+- E002 CASA-minimal projection 在 tau=16 单 seed 上明显负向（budget=0 全面坍塌、budget=0.05 全程净负，且在 KL / grad_norm / ppo_kl 上比 baseline 和 projection-off control 更差）；
+- 机制本身（strict half-space projection、`drift_pred_after ≤ b_B`、denominator 自洽）正确，因此负结果不是实现 bug；
+- E001（alignment 诊断）和 E003（default layer）从未运行，因此核心 alignment 前提和 default-layer 假设是 `inconclusive`，未被证伪；
+- 当前无资源跑更多 seed，因此不声称多 seed 统计证伪。
+
+### 可选的未来 revalidation（deferred，不进入 active queue）
+
+仅当未来资源充足时可考虑，且必须按多 seed 标准执行；当前 **不排期、不创建 run、不开 CASA-v2**：
+
+- 多 seed 复核单 seed 负结果；
+- 先补 E001 alignment 诊断，验证 CASA 核心前提是否成立；
+- 在更高 staleness（baseline 本身会崩的区间）测 CASA，因为 tau=16 baseline 已稳定、缺乏 CASA 发挥空间。

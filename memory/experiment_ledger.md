@@ -2,6 +2,17 @@
 
 本文件只记录 revised-final 初始化后的 active 实验迭代。旧实验总结放在 `memory/legacy_casa_summary.md`。
 
+## Family 状态：FROZEN（2026-06-18，D011）
+
+```text
+CASA-v1 status: frozen
+frozen_reason: single-seed clearly negative result under resource constraints
+retrospective: reports/milestones/CASA-v1_single_seed_negative_retrospective.md
+comparison: analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md
+```
+
+在 tau=16 单 seed 下，CASA-minimal projection 明显负向（E002_R002 坍塌、E002_R004 净负），机制本身正确（非 bug、非 eval 口径错误），E001/E003 从未运行。核心假设标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）/`inconclusive`（E001 前提、E003 default layer）。非多 seed 统计证伪，不开 CASA-v2，不补 seed。active next experiment 已清空。
+
 ## 当前目标
 
 验证 `CASA-v1`：控制 proposed actor update 是否在 fixed stale batch 上继续放大 behavior-current drift，从而提升异步 / stale LLM RL 的稳定性。
@@ -318,19 +329,21 @@ experiments/plans/CASA-v1_E002_casa_minimal_projection.md
 ### 状态
 
 ```text
-needs_ablation
+frozen (was needs_ablation)
 ```
 
 ### Required Code Change
 
-`CCL-002` 已实现并通过 patch review：实现 CASA-minimal projection、strict denominator branch 和基础 projection logs。
+`CCL-002` 已实现并通过 patch review：实现 CASA-minimal projection、strict denominator branch 和基础 projection logs。`CCL-005` 新增 R003/R004 launch wrappers。
 
 ### Decision
 
-手动 run：
+手动 run（全部跑在同一份修复后 CASA 代码上、seed=42、tau=16）：
 
 ```text
-CASA-v1_E002_R002
+CASA-v1_E002_R002  projection ON, budget=0     -> 坍塌
+CASA-v1_E002_R003  projection OFF (control)     -> 健康，≈baseline
+CASA-v1_E002_R004  projection ON, budget=0.05   -> 净负 + 放大不稳定性
 ```
 
 分析文件：
@@ -338,24 +351,27 @@ CASA-v1_E002_R002
 ```text
 analysis/run_summaries/CASA-v1_E002_R002.md
 analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
+analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md
+reports/milestones/CASA-v1_single_seed_negative_retrospective.md
 ```
 
-关键结果：
+关键结果（单 seed）：
 
-- projection arithmetic 通过：162/163 step 的 `drift_pred_before>0`，`drift_pred_after>1e-6` 为 0/163，`denominator_skip_rate>0` 为 0/163；
-- projection 过于频繁：`projection_rate` mean = 0.867，106/163 step 为 1.0；
-- E002 eval collapse：best 0.724 at step 90，但 step 150/155 为 0.000，step 160 为 0.008；
-- 同步对比 E000_R002：step 160 baseline eval = 0.768，E002_R002 = 0.008；
-- throughput 从 baseline common-prefix 1090.1 tokens/s 降到 721.1 tokens/s，`update_actor` time 约 2.04x。
+- 机制 smoke 通过：R002 `drift_pred_before>0` 162/163、`drift_pred_after>1e-6` 0/163、`denominator_skip_rate` 0/163、`drift_grads_all_none` 0/163；
+- R002（budget=0）eval best 0.724@90，但 step150/155=0.000、step160=0.008；
+- R004（budget=0.05）全程净负：best 0.744@45 -> 谷底 0.046@180 -> 0.588@260，且 grad_norm max 516、ppo_kl max 10.28、rollout_corr/kl mean 5.67（最差）；
+- R003（projection off）健康：best 0.758 / last 0.730、throughput 1168≈baseline、无 memory regression -> 坍塌来自 projection 干预本身；
+- provenance 澄清：R002 commit 字段是 HEAD，运行时已含 FSDP fix（CSV 有 fix-only 列 `casa/drift_grads_all_none`），无 pre-fix confounder。
 
 Decision：
 
 ```text
-decision: rejected
-experiment_status: needs_ablation
+decision: rejected (E002 config)
+experiment_status: frozen
+family_decision: D011 freeze_due_to_negative_result_and_resource_limit
 ```
 
-结论：当前 zero-budget CASA-minimal 配置失败。它证明 strict half-space projection 可以执行，但不证明 CASA 训练有效；不能进入 E003。下一步应做 projection-disabled diagnostic control、非零 budget / projection frequency / projection_strength cap ablation。
+结论：machine smoke 通过但 CASA-minimal projection 在 tau=16 单 seed 上明显负向。budget 是单调 harm-dial。family 于 2026-06-18 frozen。**不**进入 E003、**不**开 CASA-v2、**不**补 seed。
 
 ---
 
@@ -380,16 +396,20 @@ experiments/plans/CASA-v1_E003_casa_default_layer_mvp.md
 ### 状态
 
 ```text
-planned
+frozen (was planned; never run)
 ```
 
 ### Required Code Change
 
-预计需要 `CCL-003`：实现 CASA-default layer 和完整诊断日志。
+预计需要 `CCL-003`：实现 CASA-default layer 和完整诊断日志。`CCL-003` 仍为 planned，从未实现。
 
 ### Decision
 
-E002 若 projection 符号、strict branch 或 drift_pred_after 不能自洽，则不进入 E003。
+```text
+decision: inconclusive (never run)
+```
+
+E002 minimal 在 tau=16 单 seed 上明显负向、family frozen（D011），按计划前置条件不进入 E003。default-layer 假设保持 `inconclusive`（未测），**非**证伪。
 
 ---
 

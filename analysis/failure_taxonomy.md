@@ -7,7 +7,8 @@
 - baseline run 不可复现；
 - eval script 或 prompt template 改变；
 - 数据切分不一致；
-- 单 seed 波动被误判为方法收益。
+- 单 seed 波动被误判为方法收益；
+- 单 seed 负结果被误判为多 seed 统计证伪（对称错误，见 FM014）。
 
 ## F2. Stale drift proxy 问题
 

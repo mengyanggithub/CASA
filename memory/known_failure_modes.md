@@ -79,3 +79,13 @@
 当前证据：`CASA-v1_E002_R002` 中 162/163 个 projection step 的 `drift_pred_before>0`，`drift_pred_after>1e-6` 为 0/163，`projection_rate` mean=0.867；但 eval 在 step 150/155 为 0.000、step 160 为 0.008，且 throughput regression 明显。
 
 应对：不要把 projection arithmetic 通过误判为 E002 accepted。先做 projection-disabled diagnostic control；再做 nonzero budget、低 projection frequency、projection_strength cap、high-risk-only projection 和 response_length clip abort/alert ablation。E002 non-collapsing 前不进入 E003。
+
+更新（2026-06-18，D011）：ablation 已部分执行并确认 FM013 在修复代码上成立。`CASA-v1_E002_R003`（projection-disabled control，同修复代码）健康（eval 0.730、throughput≈baseline），干净证明坍塌来自 projection 干预本身、非 commit / 环境 / eval 口径。`CASA-v1_E002_R004`（budget=0.05）全程净负且放大 grad_norm/ppo_kl —— budget 是单调 harm-dial，nonzero budget 没有把 tau=16 单 seed 救回正向。provenance 澄清：R002 运行时已含 FSDP drift-gradient fix（CSV 有 fix-only 列 `casa/drift_grads_all_none`），所以 FM013 不是 pre-fix 实现 artifact。结果：CASA-v1 family 在资源受限下 frozen；这是 tau=16 单 seed 的 `contradicted_on_observed_run`，**非**多 seed 统计证伪。
+
+## FM014：把单 seed 负结果误当成多 seed 统计证伪
+
+症状：单 seed run 出现明显负向（如 FM013 的 E002 坍塌），分析或状态文件写成 "hypothesis 被普遍证伪 / universally rejected"，据此永久关闭方向或反向证明 baseline。
+
+风险：baseline E000_R002 自身在 step151-190 有 transient collapse-and-recover，说明 tau=16 单 seed 轨迹噪声不可忽略；单 seed 既不足以 accepted，也不足以 universally rejected。
+
+应对：单 seed 负结果最多记为 `contradicted_on_observed_run`，evidence confidence 上限 `medium`（见 `evals/regression_checklist.md` §11、`memory/code_invariants.md` §11）。资源不足以补 seed 时，可用 `freeze_due_to_negative_result_and_resource_limit` 停止投入，但必须在记录中显式区分"停止投入"与"统计证伪"，并保留未测假设为 `inconclusive`（例如 CASA 的 E001 alignment 前提、E003 default layer 从未运行）。
