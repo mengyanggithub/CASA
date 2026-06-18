@@ -1,0 +1,11 @@
+run_id: CASA-v1_E002_R004
+run_commit: 52da92b69077e766ca5584f4157522f111b40074
+current_head_if_available: 52da92b69077e766ca5584f4157522f111b40074
+branch_if_available: exp/CASA-v1/E000-E003-codeprep
+wandb_metadata_commit: 52da92b69077e766ca5584f4157522f111b40074
+wandb_metadata_remote: git@github.com:mengyanggithub/CASA.git
+wandb_metadata_host: g340-cd51-4900-d881-517f-a18a-6689
+wandb_metadata_python: 3.12.11
+wandb_metadata_program: /usr/local/lib/python3.12/dist-packages/ray/_private/workers/default_worker.py
+wandb_metadata_code_path: null
+packaged_at_utc: 2026-06-17T02:13:50+00:00

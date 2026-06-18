@@ -1,0 +1,1 @@
+/mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/logs/log.run_qwen2_5_math_7b_grpo_gsm8k_math500_e002_projection_off_tau16

@@ -7,7 +7,8 @@
 - baseline run 不可复现；
 - eval script 或 prompt template 改变；
 - 数据切分不一致；
-- 单 seed 波动被误判为方法收益。
+- 单 seed 波动被误判为方法收益；
+- 单 seed 负结果被误判为多 seed 统计证伪（对称错误，见 FM014）。
 
 ## F2. Stale drift proxy 问题
 
@@ -36,12 +37,14 @@
 
 - alignment 与 instability 无关；
 - projection 降低不稳定性但也显著降低学习速度；
+- zero-budget / always-on projection 数学上满足半空间约束，但移除 task-useful update component，导致 reward / eval / response length 坍塌；
 - sample correction baseline 已解决主要问题；
 - 只在单一任务 / 单一 seed 上有效。
 
 ## F6. 工程成本问题
 
 - 额外 backward 成本过高；
+- projection 路径使 `update_actor` time 约倍增，吞吐下降到不可接受范围；
 - logging / diagnostic 过重；
 - full projection 无法扩展到实际模型。
 
