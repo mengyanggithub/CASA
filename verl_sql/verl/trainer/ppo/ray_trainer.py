@@ -355,6 +355,8 @@ class RayPPOTrainer:
         self.use_legacy_worker_impl = config.trainer.get("use_legacy_worker_impl", "auto")
 
         self._create_dataloader(train_dataset, val_dataset, collate_fn, train_sampler)
+        self.stale_data_queue = []
+        self.rollout_version = 0
 
     def _create_dataloader(self, train_dataset, val_dataset, collate_fn, train_sampler: Optional[Sampler]):
         """
@@ -936,6 +938,37 @@ class RayPPOTrainer:
             rm_resource_pool=rm_resource_pool,
         )
 
+    def _save_stale_data_queue(self, stale_data_queue, local_global_step_folder, prefix="staledata", chunk_size=10):
+        """Save stale DataProto batches in FIFO order using chunked torch files."""
+        stale_dir = os.path.join(local_global_step_folder, prefix)
+        os.makedirs(stale_dir, exist_ok=True)
+
+        for i in range(0, len(stale_data_queue), chunk_size):
+            chunk = stale_data_queue[i : i + chunk_size]
+            fname = f"stale_{i // chunk_size:05d}.pt"
+            fpath = os.path.join(stale_dir, fname)
+            print(f"Saving stale data to {fpath}...")
+            torch.save(chunk, fpath)
+        return stale_dir
+
+    def _load_stale_data_queue(self, local_global_step_folder, prefix="staledata"):
+        """Load stale DataProto batches saved by _save_stale_data_queue."""
+        stale_dir = os.path.join(local_global_step_folder, prefix)
+        if not os.path.isdir(stale_dir):
+            raise FileNotFoundError(f"{stale_dir} not found")
+
+        files = [f for f in os.listdir(stale_dir) if f.startswith("stale_") and f.endswith(".pt")]
+        files = sorted(files)
+        print(f"Loading stale data from {files}...")
+
+        full_list = []
+        for fname in files:
+            print(f"Loading stale data from {fname}...")
+            fpath = os.path.join(stale_dir, fname)
+            chunk = torch.load(fpath, weights_only=False)
+            full_list.extend(chunk)
+        return full_list
+
     def _save_checkpoint(self):
         from verl.utils.fs import local_mkdir_safe
 
@@ -943,6 +976,9 @@ class RayPPOTrainer:
         local_global_step_folder = os.path.join(
             self.config.trainer.default_local_dir, f"global_step_{self.global_steps}"
         )
+
+        if self.config.data.get("stale_iteration", 0) > 0:
+            self._save_stale_data_queue(self.stale_data_queue, local_global_step_folder)
 
         print(f"local_global_step_folder: {local_global_step_folder}")
         actor_local_path = os.path.join(local_global_step_folder, "actor")
@@ -1037,6 +1073,7 @@ class RayPPOTrainer:
         print(f"Load from checkpoint folder: {global_step_folder}")
         # set global step
         self.global_steps = int(global_step_folder.split("global_step_")[-1])
+        self.rollout_version = self.global_steps
 
         print(f"Setting global step to {self.global_steps}")
         print(f"Resuming from {global_step_folder}")
@@ -1052,6 +1089,36 @@ class RayPPOTrainer:
             self.critic_wg.load_checkpoint(
                 critic_path, del_local_after_load=self.config.trainer.del_local_ckpt_after_load
             )
+
+        if self.config.data.get("stale_iteration", 0) > 0:
+            stale_data_queue_local_dir = os.path.join(global_step_folder, "staledata")
+            if os.path.exists(stale_data_queue_local_dir):
+                print(f"Loading stale data from {stale_data_queue_local_dir}...")
+                self.stale_data_queue = self._load_stale_data_queue(global_step_folder)
+                print(f"Loaded stale data queue: {len(self.stale_data_queue)}")
+            else:
+                stale_data_queue_local_path = os.path.join(global_step_folder, "stale_data_queue.pt")
+                print(
+                    f"Warning: No stale data queue found at {stale_data_queue_local_dir}, "
+                    f"try loading from {stale_data_queue_local_path}..."
+                )
+                if os.path.exists(stale_data_queue_local_path):
+                    self.stale_data_queue = torch.load(stale_data_queue_local_path, weights_only=False)
+                    print(f"Loaded stale data queue: {len(self.stale_data_queue)}")
+                else:
+                    print(
+                        f"Warning: No stale data queue found at {stale_data_queue_local_path}, "
+                        "set stale data queue = []"
+                    )
+                    self.stale_data_queue = []
+            if self.stale_data_queue:
+                queue_versions = [
+                    data.meta_info.get("rollout_version", 0)
+                    for data in self.stale_data_queue
+                    if isinstance(data.meta_info.get("rollout_version", 0), int)
+                ]
+                if queue_versions:
+                    self.rollout_version = max(self.rollout_version, max(queue_versions))
 
         # load dataloader,
         # TODO: from remote not implemented yet
@@ -1383,6 +1450,9 @@ class RayPPOTrainer:
 
                 # pass global_steps to trace
                 gen_batch.meta_info["global_steps"] = self.global_steps
+                self.rollout_version += 1
+                current_rollout_version = self.rollout_version
+                gen_batch.meta_info["rollout_version"] = current_rollout_version
                 gen_batch_output = gen_batch.repeat(
                     repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True
                 )
@@ -1449,6 +1519,50 @@ class RayPPOTrainer:
 
                     # compute global_valid tokens
                     batch.meta_info["global_token_num"] = torch.sum(batch.batch["attention_mask"], dim=-1).tolist()
+                    stale_iteration = self.config.data.get("stale_iteration", 0)
+                    batch.meta_info["stale_iteration"] = stale_iteration
+                    batch.meta_info["staleness_tau"] = stale_iteration
+                    batch.meta_info["rollout_producer_step"] = self.global_steps
+                    batch.meta_info["rollout_version"] = current_rollout_version
+                    batch.meta_info["behavior_logprob_key"] = (
+                        "rollout_log_probs" if "rollout_log_probs" in batch.batch.keys() else None
+                    )
+                    batch.meta_info["response_mask_key"] = "response_mask"
+
+                    if stale_iteration > 0:
+                        print("Append to stale data queue, convert to int32 to save memory...")
+                        batch = DataProto.convert_keys_to_int32(batch)
+                        self.stale_data_queue.append(batch)
+                        if len(self.stale_data_queue) > stale_iteration:
+                            batch = self.stale_data_queue.pop(0)
+                            print("Fetch stale data from queue, convert to int64 for training...")
+                            batch = DataProto.convert_keys_to_int64(batch)
+                            batch.meta_info["stale_consumer_step"] = self.global_steps
+                            producer_step = batch.meta_info.get("rollout_producer_step")
+                            effective_lag = (
+                                self.global_steps - producer_step if isinstance(producer_step, int) else stale_iteration
+                            )
+                            metrics.update(
+                                {
+                                    "stale/tau": stale_iteration,
+                                    "stale/queue_size": len(self.stale_data_queue),
+                                    "stale/producer_step": producer_step if producer_step is not None else -1,
+                                    "stale/consumer_step": self.global_steps,
+                                    "stale/effective_lag": effective_lag,
+                                    "stale/rollout_version": batch.meta_info.get("rollout_version", -1),
+                                    "stale/behavior_logprob_available": float(
+                                        "rollout_log_probs" in batch.batch.keys()
+                                    ),
+                                    "stale/response_mask_available": float("response_mask" in batch.batch.keys()),
+                                }
+                            )
+                            print(f"stale_data_queue size: {len(self.stale_data_queue)}")
+                        else:
+                            print(f"stale_data_queue size {len(self.stale_data_queue)} <= {stale_iteration}, continue")
+                            if len(self.stale_data_queue) % 20 == 0 and self.config.trainer.save_freq > 0:
+                                print(f"save stale data at {len(self.stale_data_queue)}")
+                                self._save_checkpoint()
+                            continue
 
                     with marked_timer("reward", timing_raw, color="yellow"):
                         # compute reward model score
@@ -1510,6 +1624,28 @@ class RayPPOTrainer:
                                 metrics.update(calculate_debug_metrics(batch))
 
                     assert "old_log_probs" in batch.batch, f'"old_log_prob" not in {batch.batch.keys()=}'
+                    # CASA logprob provenance. In decoupled mode `old_log_probs` is recomputed
+                    # with the current actor weights, so it is a genuine current/proximal anchor.
+                    # In bypass mode `apply_bypass_mode` sets old_log_probs = rollout_log_probs,
+                    # i.e. it is only an alias of the behavior log-prob; the actual current
+                    # log-prob is produced live by the actor forward pass during the update and is
+                    # NOT stored in the batch. Do not advertise the alias as a current log-prob.
+                    if bypass_recomputing_logprobs:
+                        batch.meta_info["current_logprob_key"] = None
+                        batch.meta_info["old_log_probs_is_rollout_alias"] = True
+                    else:
+                        batch.meta_info["current_logprob_key"] = "old_log_probs"
+                        batch.meta_info["old_log_probs_is_rollout_alias"] = False
+                    if self.config.data.get("stale_iteration", 0) > 0:
+                        # Availability of a stored current/proximal log-prob. In bypass mode none
+                        # is stored (it is computed live in the actor), so report 0 here rather
+                        # than counting the rollout alias. CASA drift itself still works in bypass
+                        # mode because dp_actor compares the live forward log-prob against
+                        # rollout_log_probs directly.
+                        current_logprob_available = (
+                            "old_log_probs" in batch.batch.keys() and not bypass_recomputing_logprobs
+                        )
+                        metrics["stale/current_logprob_available"] = float(current_logprob_available)
 
                     if self.use_reference_policy:
                         # compute reference log_prob
@@ -1621,6 +1757,15 @@ class RayPPOTrainer:
                 ):
                     if esi_close_to_expiration:
                         print("Force saving checkpoint: ESI instance expiration approaching.")
+                    with marked_timer("save_checkpoint", timing_raw, color="green"):
+                        self._save_checkpoint()
+
+                if (
+                    self.config.data.get("stale_iteration", 0) > 10
+                    and self.global_steps == 1
+                    and self.config.trainer.save_freq > 0
+                ):
+                    print("start save checkpoint for stale data...")
                     with marked_timer("save_checkpoint", timing_raw, color="green"):
                         self._save_checkpoint()
 

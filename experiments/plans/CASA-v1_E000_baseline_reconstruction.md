@@ -30,7 +30,7 @@ planned
 放入：
 
 ```text
-results/manual_runs/CASA-v1_E000_R001/
+results/manual_runs/<RUN_ID>/
 ```
 
 至少包含：

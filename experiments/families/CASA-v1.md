@@ -7,7 +7,7 @@ frozen
 ```
 
 ```text
-frozen_reason: operational freeze after clearly negative result on the only available seed; resource limits prevent extra seeds; not a multi-seed statistical refutation
+frozen_reason: single-seed clearly negative result under resource constraints
 frozen_date: 2026-06-18
 frozen_decision: D011
 ```

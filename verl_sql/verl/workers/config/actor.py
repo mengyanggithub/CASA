@@ -153,6 +153,16 @@ class ActorConfig(BaseConfig):
     use_torch_compile: bool = True
     kl_loss_coef: float = 0.001
     kl_loss_type: str = "low_var_kl"
+    use_casa: bool = False
+    casa_mode: str = "minimal"
+    use_casa_diagnostics: bool = False
+    casa_drift: str = "huberized_k3"
+    casa_apply_projection: bool = False
+    casa_drift_clip: float = 5.0
+    casa_projection_geometry: str = "euclidean"
+    casa_budget: float = 0.0
+    casa_denominator_eps: float = 1e-12
+    casa_strict_projection_branch: bool = True
     ppo_epochs: int = 1
     shuffle: bool = False
     data_loader_seed: int = 1

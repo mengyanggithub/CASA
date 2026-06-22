@@ -4,11 +4,11 @@
   "notes": "状态字段和 ID 保留英文枚举，以便 Codex / 脚本稳定读取；说明文字使用中文。",
   "family_status": {
     "CASA-v1": "frozen",
-    "frozen_reason": "operational freeze after clearly negative result on the only available seed; resource limits prevent extra seeds; not a multi-seed statistical refutation",
+    "frozen_reason": "single-seed clearly negative result under resource constraints",
     "frozen_date": "2026-06-18",
     "frozen_decision": "D011",
     "active_next_experiment": null,
-    "note": "CASA-v1 已 frozen，active queue 中没有 CASA-v1 next experiment。E002 CASA-minimal projection 在 tau=16 单 seed 上明显负向（机制正确、非 bug）；E001/E003 从未运行，假设保持 inconclusive。这不是多 seed 统计证伪，也不开 CASA-v2。任何 seed 复跑 / budget 扫描 / 更高 tau 只记录在 deferred_revalidation，不进入 active queue，且仅在未来资源充足时考虑。"
+    "note": "CASA-v1 已 frozen，active queue 中没有 Codex 可启动的训练任务。E002 CASA-minimal projection 在 tau=16 单 seed 上明显负向（机制正确、非 bug）。D011 时 E001/E003 从未运行；D012 后 E000 tau64 baseline 与 E001 tau64/tau16 diagnostic runs 已打包为 result_uploaded，等待分析。E003 仍未运行。这不是多 seed 统计证伪，也不开 CASA-v2；projection 仍保持关闭。"
   },
   "codebase_map": {
     "file": "docs/CODEBASE_ENTRYPOINTS.md",
@@ -33,22 +33,51 @@
       "expected_information_gain": "已提供当前 tau=16 E002 smoke 的可比较 baseline 锚点；最终 paper baseline 仍需要多 seed / full target steps。",
       "risk": "CASA-v1_E000_R002 是 single-seed/interrupted run，只能作为当前工程迭代 anchor；不能当作最终 paper baseline。",
       "review_file": "code_reviews/codex_patch_reviews/CCL-000.md",
-      "stop_condition": "已满足当前 tau=16 smoke comparison；若进入论文级结论，需要重新跑 full target / multi-seed baseline。"
+      "stop_condition": "已满足当前 tau=16 smoke comparison；若进入论文级结论，需要重新跑 full target / multi-seed baseline。",
+      "packaged_revalidation_runs": [
+        {
+          "run_id": "CASA-v1_E000_R003",
+          "status": "result_uploaded",
+          "raw_run_status": "interrupted",
+          "tau": 64,
+          "result_dir": "results/manual_runs/CASA-v1_E000_R003",
+          "analysis_required": true
+        }
+      ]
     },
     {
       "priority": 1,
       "experiment_id": "CASA-v1_E001",
       "family_id": "CASA-v1",
       "title": "Staleness alignment diagnostic, no projection",
-      "status": "frozen",
+      "status": "result_uploaded",
       "frozen_with_family": true,
       "decision": "inconclusive",
       "hypothesis": "在不启用 projection 的情况下，m_B(u_0) / alignment 可以解释 KL spike、ratio tail 或 validation dip。",
       "required_code_change": "CCL-001",
       "plan_file": "experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md",
-      "manual_run_required": true,
-      "status_note": "代码（CCL-001）已就绪并通过 review，但从未人工运行。family frozen（D011）后，CASA 核心 alignment 前提保持 inconclusive（未测），非证伪。",
-      "review_file": "code_reviews/codex_patch_reviews/CCL-001.md"
+      "manual_run_required": false,
+      "analysis_required": true,
+      "status_note": "D012 后 tau64/tau16 diagnostic-only manual runs 已打包登记，等待分析。所有 E001 runs 均关闭 use_casa/projection，仅启用 diagnostics。family 仍按 D011 frozen，登记结果不自动进入 E003/default projection。",
+      "review_file": "code_reviews/codex_patch_reviews/CCL-001.md",
+      "packaged_runs": [
+        {
+          "run_id": "CASA-v1_E001_R001",
+          "status": "result_uploaded",
+          "raw_run_status": "interrupted",
+          "tau": 64,
+          "baseline_run": "CASA-v1_E000_R003",
+          "result_dir": "results/manual_runs/CASA-v1_E001_R001"
+        },
+        {
+          "run_id": "CASA-v1_E001_R003",
+          "status": "result_uploaded",
+          "raw_run_status": "interrupted",
+          "tau": 16,
+          "baseline_run": "CASA-v1_E000_R002",
+          "result_dir": "results/manual_runs/CASA-v1_E001_R003"
+        }
+      ]
     },
     {
       "priority": 2,
@@ -112,14 +141,21 @@
     }
   ],
   "deferred_revalidation": {
-    "status": "deferred",
+    "status": "result_uploaded_partial",
     "applies_to": "CASA-v1",
-    "note": "以下是未来资源充足时可选的 CASA-v1 重新验证路径。status 固定为 deferred，不进入 active queue，不在当前排期。记录它们是为了保留信息，不是请求执行；当前明确不补 seed、不 rerun。若未来真要重启，应先按多 seed 标准重新评估、并优先补 E001（CASA 核心前提从未测过）。",
+    "note": "以下是 CASA-v1 的手动 revalidation 路径。用户已说明资源不缺，因此已补齐 E000 tau64/tau128 pure baseline wrappers 与 E001 tau16/tau64/tau128 diagnostic-only wrappers。Codex 不启动训练。当前 E000 tau64 baseline、E001 tau64 diagnostic、E001 tau16 diagnostic 已打包为 result_uploaded，下一步是分析这些 packaged runs；不得直接进入 E003 projection/default layer。",
+    "packaged_runs_pending_analysis": [
+      "CASA-v1_E000_R003",
+      "CASA-v1_E001_R001",
+      "CASA-v1_E001_R003"
+    ],
     "options": [
-      {"kind": "seed_replicate", "desc": "多 seed 复核单 seed 负结果（R002 budget=0、R004 budget=0.05 于其它 seed）。仅为确认 confidence，不改变当前 freeze。", "needs_code_change": false},
-      {"kind": "E001_alignment_diagnostic", "desc": "先补从未运行的 E001：验证 m_B(u_0)/alignment 是否真能解释 KL spike / ratio tail / validation dip。这是 CASA 核心前提，目前 inconclusive。", "needs_code_change": false, "note": "CCL-001 代码已就绪。"},
-      {"kind": "higher_tau", "desc": "在 baseline 本身会崩的更高 staleness（tau 64/128）上测 CASA；tau=16 baseline 已稳定，缺乏 CASA 发挥空间。", "needs_code_change": false, "note": "需先有对应 tau 的 stale baseline anchor。"},
-      {"kind": "budget_sweep_up", "desc": "budget ∈ {0.1, 0.2} 扩展 budget-vs-collapse 曲线（0 由 R002、0.05 由 R004 覆盖）。", "needs_code_change": false}
+      {"kind": "E000_baseline_tau64", "desc": "纯 stale baseline，tau=64，projection/diagnostics off。先建立 high-staleness baseline anchor。", "needs_code_change": false, "launch_script": "verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh"},
+      {"kind": "E001_diagnostic_tau64", "desc": "diagnostic-only，tau=64，projection off。检验 m_B(u_0)/alignment 是否预测 KL spike、ratio tail、response clip 或 validation dip。", "needs_code_change": false, "launch_script": "verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh"},
+      {"kind": "E000_baseline_tau128", "desc": "纯 stale baseline，tau=128，projection/diagnostics off。用于更强 high-staleness stress test。", "needs_code_change": false, "launch_script": "verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau128.sh"},
+      {"kind": "E001_diagnostic_tau128", "desc": "diagnostic-only，tau=128，projection off。若 tau64 信号不足，用更高 staleness 检验 premise。", "needs_code_change": false, "launch_script": "verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau128.sh"},
+      {"kind": "E001_diagnostic_tau16", "desc": "diagnostic-only，tau=16，projection off。作为低 staleness negative control，与 E000_R002 / R003 行为对照。", "needs_code_change": false, "launch_script": "verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh"},
+      {"kind": "seed_replicate", "desc": "若 diagnostic premise 有正向信号，再做多 seed 复核。单 seed 不得 accepted；premise 过关前不得跑 projection budget sweep。", "needs_code_change": false}
     ]
   }
 }

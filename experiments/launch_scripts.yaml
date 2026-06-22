@@ -1,0 +1,74 @@
+launch_scripts_version: 1
+language: zh-CN
+notes: CASA experiment/run to training launch script mapping. Paths are repo-relative
+  when possible.
+experiments:
+  CASA-v1_E000:
+    family_id: CASA-v1
+    canonical_scripts:
+      tau0: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau0.sh
+      tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau16.sh
+      tau64: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64.sh
+      tau128: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau128.sh
+      revalidation_tau64: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh
+      revalidation_tau128: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau128.sh
+    runs:
+      CASA-v1_E000_R002:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau16.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau16.sh
+        recorded_at_utc: '2026-06-09T09:10:49+00:00'
+        status: analyzed
+      CASA-v1_E000_R003:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh
+        recorded_at_utc: '2026-06-22T05:09:25+00:00'
+        status: interrupted
+  CASA-v1_E001:
+    family_id: CASA-v1
+    canonical_scripts:
+      diagnostic_tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+      diagnostic_tau64: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+      diagnostic_tau128: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau128.sh
+      tau64: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+      tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+    runs:
+      CASA-v1_E001_R001:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+        recorded_at_utc: '2026-06-22T05:13:44+00:00'
+        status: interrupted
+      CASA-v1_E001_R003:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+        recorded_at_utc: '2026-06-22T05:17:39+00:00'
+        status: interrupted
+    notes: E001 uses stale launch scripts with diagnostic flags enabled; record the
+      exact script and overrides per run.
+  CASA-v1_E002:
+    family_id: CASA-v1
+    canonical_scripts:
+      tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau16.sh
+      tau64: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau64.sh
+      projection_off_tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e002_projection_off_tau16.sh
+      budget005_tau16: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_budget005_tau16.sh
+    runs:
+      CASA-v1_E002_R002:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau16.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_tau16.sh
+        recorded_at_utc: '2026-06-09T09:10:49+00:00'
+        status: analyzed
+      CASA-v1_E002_R003:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e002_projection_off_tau16.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e002_projection_off_tau16.sh
+        recorded_at_utc: '2026-06-17T02:06:34+00:00'
+        status: null
+      CASA-v1_E002_R004:
+        launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_budget005_tau16.sh
+        launch_script_abs: /mnt/bn/sophon-exp-hl/exp/yangmeng/RL-code/CASA-E000-E003-codeprep/verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_casa_minimal_budget005_tau16.sh
+        recorded_at_utc: '2026-06-17T02:13:50+00:00'
+        status: null
+  CASA-v1_E003:
+    family_id: CASA-v1
+    canonical_scripts: {}
+    runs: {}
+    notes: E003 launch script is not implemented yet.

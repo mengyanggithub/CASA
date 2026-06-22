@@ -5,12 +5,13 @@
 ## 1. Run identity
 
 ```yaml
-run_id: CASA-v1_E000_R001
+run_id: <RUN_ID>
 family_id: CASA-v1
 experiment_id: CASA-v1_E000
 branch: null
 commit: null
 config_path: null
+launch_script: null
 config_hash: null
 seed: null
 parent_run: null
@@ -109,6 +110,7 @@ extra_backward_count: null
 ```yaml
 metrics_file: null
 config_file: null
+launch_script: null
 log_file: null
 checkpoint_path: null
 wandb_url: null

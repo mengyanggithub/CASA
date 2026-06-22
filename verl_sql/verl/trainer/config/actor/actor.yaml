@@ -107,6 +107,36 @@ kl_loss_coef: 0.001
 # Type of KL divergence loss. Options: "kl"(k1), "abs", "mse"(k2), "low_var_kl"(k3), "full"
 kl_loss_type: low_var_kl
 
+# Master switch for CASA update control. Default false preserves baseline behavior.
+use_casa: false
+
+# CASA implementation layer. E002 implements only minimal projection.
+casa_mode: minimal
+
+# Whether to compute CASA diagnostic metrics during actor update
+use_casa_diagnostics: false
+
+# CASA drift proxy used when diagnostics are enabled
+casa_drift: huberized_k3
+
+# Whether to apply CASA projection. Update changes only when use_casa is also true.
+casa_apply_projection: false
+
+# Log-ratio clipping threshold for Huberized K3 drift
+casa_drift_clip: 5.0
+
+# Projection geometry. E002 supports Euclidean CASA-minimal only.
+casa_projection_geometry: euclidean
+
+# Absolute fixed drift budget b_B for CASA-minimal.
+casa_budget: 0.0
+
+# Strict denominator threshold for CASA projection.
+casa_denominator_eps: 1.0e-12
+
+# E002 uses strict branch rather than denominator-plus-epsilon projection.
+casa_strict_projection_branch: true
+
 # Number of PPO epochs per batch
 ppo_epochs: 1
 
