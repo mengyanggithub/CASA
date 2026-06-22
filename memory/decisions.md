@@ -150,3 +150,36 @@ provenance 已澄清：E002_R002 运行时工作区已应用 FSDP drift-gradient
 - practical decision = `freeze_due_to_negative_result_and_resource_limit`
 
 冻结含义：当前设置与 seed 预算下停止 CASA-v1 投入，预期价值不足。**不**声称多 seed 统计证伪、**不**自动开 CASA-v2、**不**要求补 seed。可选的未来 revalidation（多 seed + 先补 E001 + 更高 staleness）记为 `deferred`，不进入 active queue。决定基于：run 有效、负幅度大、机制诊断无值得继续的信号、且无资源再跑 seed —— 四者同时成立。
+
+## D012：资源恢复后补齐 E000/E001 手动 revalidation 入口
+
+```text
+date: 2026-06-19
+status: manual_run_ready
+family_id: CASA-v1
+code_changes: [CCL-006, CCL-007]
+```
+
+理由：用户明确说明资源不缺，要求“该补的都补上”。因此补齐高 staleness revalidation 的手动运行入口，但不改变 D011 对 CASA-v1 projection 训练规则的负面结论。
+
+本次只准备 manual run scripts，不启动训练：
+
+```text
+E000 baseline tau64  -> run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh
+E000 baseline tau128 -> run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau128.sh
+E001 diagnostic tau16  -> run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+E001 diagnostic tau64  -> run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+E001 diagnostic tau128 -> run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau128.sh
+```
+
+执行顺序要求：
+
+```text
+1. 先跑 E000 tau64 baseline；
+2. 再跑 E001 tau64 diagnostic-only；
+3. 如果 tau64 不足以形成判断，再跑 E000/E001 tau128；
+4. tau16 diagnostic 只作为低 staleness negative control；
+5. E001 premise 过关前，不进入 E003/default projection，也不开 CASA-v2 projection 代码。
+```
+
+解释边界：这些 revalidation scripts 用来判断 `m_B(u_0)` / alignment 是否能预测高 staleness 下的 KL spike、ratio tail、response clip 或 validation dip。它们不重新启用 CASA-minimal projection，不改变 optimizer / eval / reward 语义，也不能单 seed accepted CASA。

@@ -254,3 +254,97 @@ review_file: code_reviews/codex_patch_reviews/CCL-005.md
 - R003 只验证 projection-off control；如果它也 collapse，说明问题可能来自同 commit / launch /环境，而不是 projection budget；
 - R004 的 `0.05` 是根据 E002_R002 早期 healthy window 的 `drift_pred_before` p90 近似选择，不保证一次命中；
 - 两个脚本都仍是 single-seed tau=16，不足以形成 paper-level accepted 结论。
+
+---
+
+## CCL-006：E001 tau64 diagnostic-only launch wrapper
+
+```text
+status: accepted
+linked_experiment: CASA-v1_E001
+branch: null
+commit: null
+review_file: code_reviews/codex_patch_reviews/CCL-006.md
+```
+
+### 目的
+
+提供一个可手动运行的 E001-style kill-test 入口：在 tau=64 下只启用 Huberized K3 stale-drift alignment diagnostics，不启用 CASA projection，不改变 actor update，用于判断 `m_B(u_0)` / alignment 是否能解释高 staleness 下的 KL spike、ratio tail 或 validation dip。
+
+### 实际改动范围
+
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh`；
+- wrapper 显式设置 `USE_CASA=false`、`USE_CASA_DIAGNOSTICS=true`、`CASA_APPLY_PROJECTION=false`、`CALCULATE_LOG_PROBS=True`；
+- wrapper 委托已存在的 `run_qwen2_5_math_7b_grpo_gsm8k_math500_stale_tau64.sh`，保留 tau=64 stale queue、GSM8K/MATH-500、GRPO 和现有 batch / eval 口径；
+- 更新 `experiments/launch_scripts.yaml` 和 `experiments/registry.yaml`，登记该 diagnostic-only script 与 `CCL-006`。
+
+### 明确未改
+
+- 未修改训练代码、actor loss、optimizer、reward、eval、数据切分、behavior log-prob 语义或 CASA projection 数学；
+- 未启用 `use_casa` 或 `casa_apply_projection`；
+- 未启动训练；
+- 未进入 E003/default/enhanced/system 层。
+
+### 本地验证
+
+- `bash -n` 通过新增 wrapper；
+- `experiments/registry.yaml` 和 `experiments/launch_scripts.yaml` 可被 `yaml.safe_load` 解析。
+
+### 主要风险
+
+- diagnostic-only 路径仍会增加额外指标计算成本；人工 run 需要记录 throughput / wall-clock；
+- 单 seed tau=64 只能作为 kill-test / premise check，不能作为 accepted 结论；
+- 如果 tau=64 baseline 本身没有明显 instability，E001 可能只能得到 `inconclusive`，不应据此继续写 projection 代码。
+
+---
+
+## CCL-007：E000/E001 high-staleness revalidation launch wrappers
+
+```text
+status: accepted
+linked_experiment: CASA-v1_E000 / CASA-v1_E001
+branch: null
+commit: null
+review_file: code_reviews/codex_patch_reviews/CCL-007.md
+```
+
+### 目的
+
+在用户明确说明资源不缺后，补齐可手动执行的 revalidation 入口：
+
+- E000 纯 baseline：tau=64、tau=128；
+- E001 diagnostic-only：tau=16、tau=64、tau=128。
+
+目标是先建立高 staleness baseline，再判断 `m_B(u_0)` / alignment 是否能预测 KL spike、ratio tail、response clip 或 validation dip。该改动只补 launch wrappers，不启动训练，不重新启用 CASA-v1 projection。
+
+### 实际改动范围
+
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh`；
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau128.sh`；
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh`；
+- 加固 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh` 的关键开关，防止继承外部环境误开 projection 或关闭 diagnostics；
+- 新增 `run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau128.sh`；
+- 更新 `experiments/launch_scripts.yaml`，登记 E000 revalidation 和 E001 diagnostic canonical entries；
+- 更新 `experiments/registry.yaml`，登记 `CCL-007`。
+- 更新 `memory/next_queue.json` 和 `memory/decisions.md`，记录 D012：资源恢复后只准备手动 revalidation，不启动训练、不进入 projection/default layer。
+
+### 明确未改
+
+- 未修改训练 Python、actor loss、optimizer、reward、eval、数据切分、behavior log-prob 语义或 CASA projection 数学；
+- E000 wrappers 设置 `USE_CASA=false`、`USE_CASA_DIAGNOSTICS=false`、`CASA_APPLY_PROJECTION=false`；
+- E001 wrappers 设置 `USE_CASA=false`、`USE_CASA_DIAGNOSTICS=true`、`CASA_APPLY_PROJECTION=false`；
+- 上述关键开关、canonical diagnostic 参数、model/data/project/experiment/checkpoint 路径、采样参数、batch size、学习率、eval/save cadence 和 logger 均强制覆盖外部环境变量，避免人工 shell 中残留 `USE_CASA=true`、`CASA_APPLY_PROJECTION=true`、非 canonical `CASA_DRIFT` / `CASA_DRIFT_CLIP`、旧 `EXP_NAME`、旧 `CKPTS_DIR`、旧 batch/temperature/LR 设置导致跑错；
+- 未进入 E003/default/enhanced/system 层；
+- 未启动训练。
+
+### 本地验证
+
+- `bash -n` 通过全部新增 wrappers；
+- `experiments/registry.yaml` 和 `experiments/launch_scripts.yaml` 可被 `yaml.safe_load` 解析；
+- `git diff --check` 通过。
+
+### 主要风险
+
+- tau128 base script 原始默认 `DATA_DIR` 与 tau16/tau64 不一致，wrapper 已显式覆盖为 `/mnt/bn/sophon-exp-hl/exp/yangmeng/data`，人工运行如覆盖 `DATA_DIR` 需保持 train/eval 数据一致；
+- diagnostic-only 路径有额外计算成本，应和纯 baseline 分开比较 throughput / wall-clock；
+- 即使资源充足，也不要在 E001 premise 过关前继续写 E003/default projection。

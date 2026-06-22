@@ -6,7 +6,7 @@ current:
   current_best_run: null
   current_baseline_run: CASA-v1_E000_R002
   next_experiment: null
-  next_experiment_note: CASA-v1 frozen 2026-06-18 (D011); no active next experiment; optional future revalidation is deferred only.
+  next_experiment_note: CASA-v1 frozen 2026-06-18 (D011); D012 prepared manual E000/E001 high-staleness revalidation scripts after resources became available; CASA-v1_E000_R003, CASA-v1_E001_R001, and CASA-v1_E001_R003 are packaged as result_uploaded and await analysis. Codex did not launch training and projection remains disabled.
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
   launch_scripts_file: experiments/launch_scripts.yaml
@@ -23,9 +23,10 @@ families:
     frozen_reason: single-seed clearly negative result under resource constraints
     frozen_date: 2026-06-18
     frozen_decision: D011
+    revalidation_decision: D012
     retrospective_file: reports/milestones/CASA-v1_single_seed_negative_retrospective.md
     core_hypothesis_status: contradicted_on_observed_run
-    core_hypothesis_note: CASA-minimal projection 稳定性收益在 tau=16 单 seed 上 contradicted_on_observed_run；E001 alignment 前提与 E003 default layer 未运行，状态 inconclusive。非多 seed 统计证伪。
+    core_hypothesis_note: CASA-minimal projection 稳定性收益在 tau=16 单 seed 上 contradicted_on_observed_run；D012 后 E001 tau64/tau16 diagnostic-only runs 已 result_uploaded 但尚未分析，alignment 前提仍 inconclusive；E003 default layer 未运行，状态 inconclusive。非多 seed 统计证伪。
     source_file: references/CASA_New_Idea_decoupled_revised_final.md
     decomposition_file: references/CASA_complexity_decomposition_checked.md
     codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
@@ -66,8 +67,10 @@ experiments:
     code_changes:
     - CCL-000
     - CCL-004
+    - CCL-007
     runs:
     - CASA-v1_E000_R002
+    - CASA-v1_E000_R003
     baseline_run: CASA-v1_E000_R002
     decision: accepted
     analysis_files:
@@ -76,15 +79,22 @@ experiments:
   CASA-v1_E001:
     family_id: CASA-v1
     title: Staleness alignment diagnostic, no projection
-    status: frozen
-    status_note: 代码（CCL-001）已就绪并通过 review，但从未人工运行；family frozen（D011）后该 alignment 前提保持 inconclusive（未测），非证伪。
+    status: result_uploaded
+    status_note: D012 revalidation 后，tau64 和 tau16 diagnostic-only manual runs 已打包登记，等待分析；所有 E001 runs 均关闭 use_casa/projection，仅启用 diagnostics。family 仍按 D011 frozen，登记结果不自动进入 E003/default projection。
     layer: diagnostic
     plan_file: experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
     hypothesis: 不启用 projection 时，m_B(u_0) / alignment 能解释 KL spike、ratio tail 或 validation dip。
     code_changes:
     - CCL-001
-    runs: []
-    baseline_run: null
+    - CCL-006
+    - CCL-007
+    runs:
+    - CASA-v1_E001_R001
+    - CASA-v1_E001_R003
+    baseline_run: CASA-v1_E000_R003
+    comparison_baselines:
+      tau16: CASA-v1_E000_R002
+      tau64: CASA-v1_E000_R003
     decision: inconclusive
     analysis_files: []
   CASA-v1_E002:
@@ -196,6 +206,22 @@ code_changes:
     commit: null
     review_file: code_reviews/codex_patch_reviews/CCL-005.md
     verified_by_runs: []
+  CCL-006:
+    status: accepted
+    experiment_id: CASA-v1_E001
+    summary: 新增 E001-style tau64 diagnostic-only launch wrapper；启用 CASA diagnostics、关闭 use_casa/projection，不修改训练逻辑或 eval 口径。
+    branch: null
+    commit: null
+    review_file: code_reviews/codex_patch_reviews/CCL-006.md
+    verified_by_runs: []
+  CCL-007:
+    status: accepted
+    experiment_id: CASA-v1_E000/CASA-v1_E001
+    summary: 补齐资源充足 revalidation wrappers：E000 tau64/tau128 纯 baseline、E001 tau16/tau128 diagnostic-only；所有 diagnostic 均关闭 projection。
+    branch: null
+    commit: null
+    review_file: code_reviews/codex_patch_reviews/CCL-007.md
+    verified_by_runs: []
 runs:
   CASA-v1_E000_R002:
     family_id: CASA-v1
@@ -209,6 +235,47 @@ runs:
     analysis_file: analysis/run_summaries/CASA-v1_E000_R002.md
     comparison_file: analysis/comparisons/CASA-v1_E000_R002_vs_CASA-v1_E002_R002.md
     summary: tau=16 single-seed stale baseline anchor；step 264/280 后 SIGTERM，但超过本轮 200-step 完成阈值，eval best=0.770，last recorded eval=0.762。
+  CASA-v1_E000_R003:
+    family_id: CASA-v1
+    experiment_id: CASA-v1_E000
+    status: result_uploaded
+    run_status: interrupted
+    layer: baseline
+    commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+    launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e000_baseline_tau64.sh
+    result_dir: results/manual_runs/CASA-v1_E000_R003
+    metrics_file: results/manual_runs/CASA-v1_E000_R003/metrics.json
+    analysis_file: null
+    comparison_file: null
+    summary: tau=64 pure stale baseline revalidation packaged for later analysis；projection/diagnostics off，behavior_logprob_available=true，step 216/280 后 SIGTERM，eval best=0.758 / last=0.692。
+  CASA-v1_E001_R001:
+    family_id: CASA-v1
+    experiment_id: CASA-v1_E001
+    status: result_uploaded
+    run_status: interrupted
+    layer: diagnostic
+    baseline_run: CASA-v1_E000_R003
+    commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+    launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau64.sh
+    result_dir: results/manual_runs/CASA-v1_E001_R001
+    metrics_file: results/manual_runs/CASA-v1_E001_R001/metrics.json
+    analysis_file: null
+    comparison_file: null
+    summary: tau=64 diagnostic-only revalidation packaged for later analysis；use_casa=false、use_casa_diagnostics=true、projection=false，behavior_logprob_available=true，step 216/280 后 SIGTERM，eval best=0.760 / last=0.730。
+  CASA-v1_E001_R003:
+    family_id: CASA-v1
+    experiment_id: CASA-v1_E001
+    status: result_uploaded
+    run_status: interrupted
+    layer: diagnostic
+    baseline_run: CASA-v1_E000_R002
+    commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+    launch_script: verl_sql/examples/grpo_trainer/run_qwen2_5_math_7b_grpo_gsm8k_math500_e001_diagnostic_tau16.sh
+    result_dir: results/manual_runs/CASA-v1_E001_R003
+    metrics_file: results/manual_runs/CASA-v1_E001_R003/metrics.json
+    analysis_file: null
+    comparison_file: null
+    summary: tau=16 diagnostic-only negative-control revalidation packaged for later analysis；use_casa=false、use_casa_diagnostics=true、projection=false，behavior_logprob_available=true，step 264/280 后 SIGTERM，eval best=0.780 / last=0.742。
   CASA-v1_E002_R002:
     family_id: CASA-v1
     experiment_id: CASA-v1_E002

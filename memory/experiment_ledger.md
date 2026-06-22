@@ -11,7 +11,7 @@ retrospective: reports/milestones/CASA-v1_single_seed_negative_retrospective.md
 comparison: analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md
 ```
 
-在 tau=16 单 seed 下，CASA-minimal projection 明显负向（E002_R002 坍塌、E002_R004 净负），机制本身正确（非 bug、非 eval 口径错误），E001/E003 从未运行。核心假设标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）/`inconclusive`（E001 前提、E003 default layer）。非多 seed 统计证伪，不开 CASA-v2，不补 seed。active next experiment 已清空。
+在 tau=16 单 seed 下，CASA-minimal projection 明显负向（E002_R002 坍塌、E002_R004 净负），机制本身正确（非 bug、非 eval 口径错误）。D011 冻结时 E001/E003 从未运行；D012 资源恢复后已补齐并打包 E000/E001 revalidation runs，但尚未分析。核心假设仍标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）/`inconclusive`（E001 前提、E003 default layer）。非多 seed 统计证伪，不开 CASA-v2，不自动进入 projection/default。active next experiment 已清空。
 
 ## 当前目标
 
@@ -36,6 +36,14 @@ CASA-v1_E000_R002
 ```
 
 该 run 是 tau=16 single-seed stale baseline anchor，step 264/280 后 SIGTERM，但超过本轮 `memory/known_failure_modes.md` 记录的 200-step 完成阈值。它可作为 E002_R002 的当前比较锚点，但不是最终 paper baseline。
+
+当前还有一个待分析 high-staleness baseline revalidation run：
+
+```text
+CASA-v1_E000_R003
+```
+
+该 run 是 tau=64 pure stale baseline，已打包到 `results/manual_runs/CASA-v1_E000_R003`，状态为 `result_uploaded`。raw run 在 step 216/280 后 SIGTERM；projection/diagnostics 均关闭，behavior log-prob available。它尚未作为 accepted baseline 决策。
 
 ---
 
@@ -231,8 +239,10 @@ experiments/plans/CASA-v1_E000_baseline_reconstruction.md
 ### 状态
 
 ```text
-needs_rerun
+accepted
 ```
+
+附加状态：`CASA-v1_E000_R003` 是 `result_uploaded` revalidation run，等待后续分析；它不改变 `CASA-v1_E000_R002` 当前 accepted baseline anchor 决策。
 
 ### Required Code Change
 
@@ -254,6 +264,22 @@ CASA-v1_E000_R002
 - step 264/280 后 SIGTERM；
 - MATH-500 eval best = 0.770，last recorded eval = 0.762；
 - baseline 有 KL / response length transient spike，但 step 201-264 训练 reward 和 eval 恢复。
+
+待分析 revalidation run：
+
+```text
+CASA-v1_E000_R003
+```
+
+关键打包事实：
+
+- tau=64；
+- status=`result_uploaded`，raw run status=`interrupted`；
+- step 216/280 后 SIGTERM；
+- MATH-500 eval best=0.758，last recorded eval=0.692；
+- behavior_logprob_available=true；
+- projection/diagnostics off；
+- result folder: `results/manual_runs/CASA-v1_E000_R003`。
 
 ### Result / Analysis / Decision
 
@@ -295,16 +321,33 @@ experiments/plans/CASA-v1_E001_staleness_alignment_diagnostic.md
 ### 状态
 
 ```text
-waiting_for_manual_run
+result_uploaded
 ```
 
 ### Required Code Change
 
 `CCL-001` 已实现并通过 patch review。默认关闭；开启时只记录日志，不启用 projection。
 
+### Manual Runs
+
+已打包但尚未分析：
+
+```text
+CASA-v1_E001_R001  tau=64 diagnostic-only
+CASA-v1_E001_R003  tau=16 diagnostic-only negative control
+```
+
+关键打包事实：
+
+- 两个 run 均为 `use_casa=false`、`use_casa_diagnostics=true`、`casa_apply_projection=false`；
+- `CASA-v1_E001_R001`：step 216/280 后 SIGTERM，eval best=0.760，last=0.730，result folder `results/manual_runs/CASA-v1_E001_R001`；
+- `CASA-v1_E001_R003`：step 264/280 后 SIGTERM，eval best=0.780，last=0.742，result folder `results/manual_runs/CASA-v1_E001_R003`；
+- 两个 run 均记录 behavior_logprob_available=true 和 canonical CASA diagnostic fields（Huberized K3 / ratio / alignment 等）；
+- `casa_projection_enabled=false` 已在 packaging 中按 config/log/wrapper 证据修正，避免 packager 将 diagnostic fields 误判为 projection。
+
 ### Decision
 
-等待 E001 手动 run 结果。
+等待 E001 run analysis。当前仅登记为 `result_uploaded`，不做 accepted/rejected/inconclusive 更新；family 仍按 D011 frozen，不自动进入 E003/default projection。
 
 ---
 
