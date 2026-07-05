@@ -2,6 +2,187 @@
 
 本文件只记录 revised-final 初始化后的 active 实验迭代。旧实验总结放在 `memory/legacy_casa_summary.md`。
 
+## 当前 active family：CASA-v2（2026-07-05，D012）
+
+```text
+CASA-v2 status: active
+parent_family: CASA-v1
+parent_tag: freeze/CASA-v1-single-seed-negative
+parent_commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+source_file: references/CASA_v2.md
+```
+
+CASA-v2 的核心机制是 Boundary Alignment for Stale-policy Adaptation：不再压制普通 behavior-current drift，而是只控制已经越过 sequence-level IS boundary 的 violation growth。
+
+关键转向：
+
+```text
+CASA-v1: d_B^T u_0 > budget 被解释为 harmful stale drift amplification
+CASA-v2: d_B^T u_0 > 0 只在 d_B 来自 out-of-bound sequence IS violation 时才触发
+```
+
+打开 CASA-v2 的原因不是 CASA-v1 的投影公式错误，而是 V1 的控制目标过宽：tau=16 健康训练中 raw drift alignment 几乎总为正，可能主要反映正常 learning drift。CASA-v2 将干预目标收窄到 sequence log-ratio 已越过 `[ell, u]` 的样本。
+
+本轮只初始化研究文件和计划文件；未修改训练代码、未启动训练、未创建 CCL-006/CCL-007。
+
+## CASA-v1 冻结前目标
+
+验证 CASA-v2 是否能在不误伤 tau16 正常学习的前提下，抑制 high-staleness regime 中已经越界的 sequence-level IS ratio violation growth。
+
+## 当前 best run
+
+当前没有 CASA-v2 candidate best run。
+
+## 当前 baseline run
+
+当前没有 CASA-v2 自有 baseline run。
+
+历史可参考 anchor：
+
+```text
+CASA-v1_E000_R002
+```
+
+限制：该 run 是 tau=16 single-seed/interrupted baseline，只能作为工程迭代参考，不是 CASA-v2 accepted baseline 或 paper-level baseline。
+
+---
+
+## CASA-v2 迭代 000：baseline anchor / clean starting point
+
+### 实验 ID
+
+```text
+CASA-v2_E000
+```
+
+### Plan
+
+```text
+experiments/plans/CASA-v2_E000_baseline_anchor.md
+```
+
+### 状态
+
+```text
+planned
+```
+
+### Hypothesis
+
+CASA-v2 必须先从干净 frozen CASA-v1 起点建立可比较 baseline 和 provenance，避免后续 boundary diagnostic / projection 归因混乱。
+
+### Required Code Change
+
+```text
+none
+```
+
+E000 只固定 baseline / provenance，不写训练代码。
+
+### Manual Run
+
+尚无 CASA-v2 manual run。若执行，应登记为：
+
+```text
+CASA-v2_E000_R001
+```
+
+优先 tau16 baseline，再 tau64 baseline。所有 run 必须关闭 CASA projection，并保留 behavior log-prob。
+
+### Decision
+
+```text
+decision: null
+```
+
+---
+
+## CASA-v2 迭代 001：sequence IS boundary diagnostic, no projection
+
+### 实验 ID
+
+```text
+CASA-v2_E001
+```
+
+### Plan
+
+```text
+experiments/plans/CASA-v2_E001_boundary_diagnostic.md
+```
+
+### 状态
+
+```text
+needs_code_change
+```
+
+### Hypothesis
+
+sequence-level IS boundary violation `V_B` 和 boundary amplification `d_B^T u_0` 能解释或预测 high-staleness 下 KL / grad / entropy spike，并比 CASA-v1 raw drift 更少混淆正常 learning drift。
+
+### Required Code Change
+
+预计下一条代码改动：
+
+```text
+CCL-006
+```
+
+本初始化未创建该 CCL。真正改训练代码时必须同步更新 `memory/code_change_log.md`、`code_reviews/codex_patch_reviews/`、`experiments/registry.yaml` 和本账本。
+
+### Decision
+
+```text
+decision: null
+```
+
+E001 通过前，不进入 E002 projection。
+
+---
+
+## CASA-v2 迭代 002：boundary projection MVP
+
+### 实验 ID
+
+```text
+CASA-v2_E002
+```
+
+### Plan
+
+```text
+experiments/plans/CASA-v2_E002_boundary_projection_mvp.md
+```
+
+### 状态
+
+```text
+planned
+```
+
+### Hypothesis
+
+如果 E001 证明 boundary violation 与 instability 有可解释关系，则最小欧氏 projection 可以让 `d_B^T u_star <= 0`，从而抑制 out-of-bound sequence IS violation growth，同时在 tau16 上 do no harm。
+
+### Required Code Change
+
+预计后续代码改动：
+
+```text
+CCL-007
+```
+
+本初始化未创建该 CCL。E002 必须等 E000/E001 完成或明确后再进入。
+
+### Decision
+
+```text
+decision: null
+```
+
+---
+
 ## Family 状态：FROZEN（2026-06-18，D011）
 
 ```text
@@ -11,23 +192,25 @@ retrospective: reports/milestones/CASA-v1_single_seed_negative_retrospective.md
 comparison: analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md
 ```
 
-在 tau=16 单 seed 下，CASA-minimal projection 明显负向（E002_R002 坍塌、E002_R004 净负），机制本身正确（非 bug、非 eval 口径错误），E001/E003 从未运行。核心假设标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）/`inconclusive`（E001 前提、E003 default layer）。非多 seed 统计证伪，不开 CASA-v2，不补 seed。active next experiment 已清空。
+在 tau=16 单 seed 下，CASA-minimal projection 明显负向（E002_R002 坍塌、E002_R004 净负），机制本身正确（非 bug、非 eval 口径错误），E001/E003 从未运行。核心假设标记为 `contradicted_on_observed_run`（CASA-minimal 稳定性收益）/`inconclusive`（E001 前提、E003 default layer）。非多 seed 统计证伪。
+
+D012 之后，CASA-v1 保持 frozen；CASA-v2 是新的 active family。CASA-v2 的核心机制不同，不等于继续 patch CASA-v1 raw drift projection。
 
 ## 当前目标
 
 验证 `CASA-v1`：控制 proposed actor update 是否在 fixed stale batch 上继续放大 behavior-current drift，从而提升异步 / stale LLM RL 的稳定性。
 
-## 当前 active family
+## CASA-v1 family 记录
 
 ```text
 CASA-v1
 ```
 
-## 当前 best run
+## CASA-v1 best run 记录
 
 当前没有有效 CASA candidate best run。先前登记的 `CASA-v1_E000_R001` 因用户确认跑错，已不再作为有效 run；`CASA-v1_E002_R002` 已分析为当前 zero-budget minimal 配置的 rejected run。
 
-## 当前 baseline run
+## CASA-v1 baseline run 记录
 
 当前 baseline run：
 
@@ -371,7 +554,7 @@ experiment_status: frozen
 family_decision: D011 freeze_due_to_negative_result_and_resource_limit
 ```
 
-结论：machine smoke 通过但 CASA-minimal projection 在 tau=16 单 seed 上明显负向。budget 是单调 harm-dial。family 于 2026-06-18 frozen。**不**进入 E003、**不**开 CASA-v2、**不**补 seed。
+结论：machine smoke 通过但 CASA-minimal projection 在 tau=16 单 seed 上明显负向。budget 是单调 harm-dial。family 于 2026-06-18 frozen。D011 当时的 practical decision 是：**不**进入 E003、**不**自动开 CASA-v2、**不**补 seed。D012 后开启的 CASA-v2 是新机制 family，不是继续 patch CASA-v1 raw drift projection。
 
 ---
 

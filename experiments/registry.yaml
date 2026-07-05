@@ -2,11 +2,11 @@ registry_version: 3.0-revised-final-initialized
 language: zh-CN
 notes: 字段名和状态枚举保留英文，便于 Codex / 脚本读取；说明文字使用中文。
 current:
-  active_family: CASA-v1
+  active_family: CASA-v2
   current_best_run: null
-  current_baseline_run: CASA-v1_E000_R002
-  next_experiment: null
-  next_experiment_note: CASA-v1 frozen 2026-06-18 (D011); no active next experiment; optional future revalidation is deferred only.
+  current_baseline_run: null
+  next_experiment: CASA-v2_E000
+  next_experiment_note: CASA-v2 initialized 2026-07-05 from freeze/CASA-v1-single-seed-negative. First anchor baseline/provenance, then implement boundary diagnostic logging-only before any projection.
   codebase_map_file: docs/CODEBASE_ENTRYPOINTS.md
   codebase_map_date: 2026-05-21
   launch_scripts_file: experiments/launch_scripts.yaml
@@ -44,7 +44,74 @@ families:
     - CASA-v1_E004
     - CASA-v1_E005
     frozen_reason: null
+  CASA-v2:
+    status: active
+    type: method_family
+    summary_file: experiments/families/CASA-v2.md
+    source_file: references/CASA_v2.md
+    parent_family: CASA-v1
+    parent_tag: freeze/CASA-v1-single-seed-negative
+    parent_commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+    created_date: 2026-07-05
+    method_summary: Boundary Alignment for Stale-policy Adaptation：只控制已经越过 sequence-level IS boundary 的 violation growth，不再压制普通 behavior-current learning drift。
+    primary_hypothesis: 如果某些 sequence-level IS ratios 已经越过安全边界，且当前 optimizer proposed update 会一阶扩大这些 violation，则用最小欧氏投影移除该 violation-growth 分量能改善 high-staleness stability，同时在 tau16 上 do no harm。
+    inherited_assets:
+    - CCL-000 stale rollout FIFO / behavior-logprob provenance infrastructure
+    - CCL-004 manual run launch-script provenance tracking
+    - CCL-001 diagnostic-only logging pattern
+    - CCL-002 post-optimizer delta / strict-branch implementation experience
+    discarded_defaults:
+    - CASA-v1 always-on / zero-budget raw drift projection
+    - CASA-v1 CASA-minimal Euclidean raw drift projection as standalone default
+    active_experiments:
+    - CASA-v2_E000
+    - CASA-v2_E001
+    - CASA-v2_E002
+    deferred_experiments: []
 experiments:
+  CASA-v2_E000:
+    family_id: CASA-v2
+    title: Baseline anchor / clean starting point
+    status: planned
+    layer: baseline
+    plan_file: experiments/plans/CASA-v2_E000_baseline_anchor.md
+    hypothesis: CASA-v2 必须先从干净 frozen CASA-v1 起点建立可比较 baseline 和 provenance，避免后续 boundary diagnostic / projection 归因混乱。
+    needs_code_change: false
+    code_changes: []
+    runs: []
+    inherited_reference_baseline: CASA-v1_E000_R002
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v2_E001:
+    family_id: CASA-v2
+    title: Sequence IS boundary diagnostic, no projection
+    status: needs_code_change
+    layer: diagnostic
+    plan_file: experiments/plans/CASA-v2_E001_boundary_diagnostic.md
+    hypothesis: sequence-level IS boundary violation V_B 和 boundary_amp_before=d_B^T u_0 能解释或预测 KL / grad / entropy spike，并比 CASA-v1 raw drift 更少混淆正常 learning drift。
+    expected_code_change: CCL-006
+    code_changes: []
+    runs: []
+    baseline_run: null
+    decision: null
+    analysis_files: []
+  CASA-v2_E002:
+    family_id: CASA-v2
+    title: Boundary projection MVP
+    status: planned
+    layer: boundary_projection
+    plan_file: experiments/plans/CASA-v2_E002_boundary_projection_mvp.md
+    hypothesis: 对已越界 sequence IS boundary violation growth 做最小欧氏投影，能在 high-staleness 下改善 stability，同时在 tau16 上 do no harm。
+    expected_code_change: CCL-007
+    code_changes: []
+    runs: []
+    baseline_run: null
+    decision: null
+    blocked_by:
+    - CASA-v2_E000
+    - CASA-v2_E001
+    analysis_files: []
   CASA-v1_E000:
     family_id: CASA-v1
     title: Baseline reconstruction / baseline anchoring
@@ -250,6 +317,6 @@ runs:
     comparison_file: analysis/comparisons/CASA-v1_E000_E003_single_seed_summary.md
     summary: budget=0.05 CASA-minimal（同修复代码）。projection 真实触发（175/264 步，drift_pred_after capped 在 0.05），但全程净负（best 0.744@45 -> 谷底 0.046@180 -> 0.588@260），且放大不稳定性（grad_norm max 516、ppo_kl max 10.28）。与 R002 构成干净的 budget 单变量对照：budget 是单调 harm-dial，0.05 仍净负。
 tags:
-  recommended_start_tag: baseline/CASA-v1-start
+  recommended_start_tag: baseline/CASA-v2-start
   recommended_best_tag: null
-  recommended_freeze_tag: null
+  recommended_freeze_tag: freeze/CASA-v1-single-seed-negative

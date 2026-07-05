@@ -150,3 +150,59 @@ provenance 已澄清：E002_R002 运行时工作区已应用 FSDP drift-gradient
 - practical decision = `freeze_due_to_negative_result_and_resource_limit`
 
 冻结含义：当前设置与 seed 预算下停止 CASA-v1 投入，预期价值不足。**不**声称多 seed 统计证伪、**不**自动开 CASA-v2、**不**要求补 seed。可选的未来 revalidation（多 seed + 先补 E001 + 更高 staleness）记为 `deferred`，不进入 active queue。决定基于：run 有效、负幅度大、机制诊断无值得继续的信号、且无资源再跑 seed —— 四者同时成立。
+
+## D012：开启 CASA-v2 方法线
+
+```text
+date: 2026-07-05
+status: accepted
+family_id: CASA-v2
+parent_family: CASA-v1
+parent_tag: freeze/CASA-v1-single-seed-negative
+parent_commit: 5d3b2ff14fc4bab3de13a15bfa304232655805ac
+source_file: references/CASA_v2.md
+```
+
+理由：CASA-v1 的 negative result 显示 raw drift projection 目标过宽，容易把 tau=16 健康 GRPO 中的正常 learning drift 当作 harmful stale drift。CASA-v2 改变核心控制对象：从普通 fixed-batch behavior-current drift 转为已经越过 sequence-level IS boundary 的 violation growth。
+
+CASA-v2 的核心问题是：
+
+```text
+这一步 optimizer proposed update 是否让已经越界的 sequence IS ratio 更越界？
+```
+
+而不是：
+
+```text
+这一步是否让 current policy 离 behavior policy 更远？
+```
+
+继承：
+
+- stale rollout / behavior log-prob provenance 基础设施；
+- manual-run provenance 规则；
+- diagnostic-only logging 的工程模式；
+- post-optimizer delta 与 strict denominator branch 的实现经验；
+- CASA-v1 的 failure analysis 和 failure modes。
+
+丢弃为默认训练规则：
+
+- CASA-v1 always-on / zero-budget raw drift projection；
+- CASA-v1 CASA-minimal Euclidean raw drift projection 作为 standalone default；
+- 不区分 in-bound learning drift 与 out-of-bound sequence IS violation 的触发规则。
+
+初始化实验阶梯：
+
+```text
+CASA-v2_E000 = baseline anchor / clean starting point
+CASA-v2_E001 = sequence IS boundary diagnostic, logging-only, no projection
+CASA-v2_E002 = boundary projection MVP
+```
+
+边界：
+
+- 本决策只初始化研究文件和计划；
+- 不修改训练代码；
+- 不启动训练；
+- E001 diagnostic 通过前，不实现 E002 projection；
+- Fisher、adaptive budget、CASA-k、multi-version active set 均不进入 CASA-v2 第一轮主方法。

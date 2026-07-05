@@ -89,3 +89,19 @@
 风险：baseline E000_R002 自身在 step151-190 有 transient collapse-and-recover，说明 tau=16 单 seed 轨迹噪声不可忽略；单 seed 既不足以 accepted，也不足以 universally rejected。
 
 应对：单 seed 负结果最多记为 `contradicted_on_observed_run`，evidence confidence 上限 `medium`（见 `evals/regression_checklist.md` §11、`memory/code_invariants.md` §11）。资源不足以补 seed 时，可用 `freeze_due_to_negative_result_and_resource_limit` 停止投入，但必须在记录中显式区分"停止投入"与"统计证伪"，并保留未测假设为 `inconclusive`（例如 CASA 的 E001 alignment 前提、E003 default layer 从未运行）。
+
+## FM015：把正常 learning drift 当成 harmful stale drift
+
+症状：`d_B^T u_0` 在健康训练中几乎总为正，projection 频繁触发，导致 task-useful update 分量被系统性删除；projection 算术自洽但 eval / reward / stability 变差。
+
+当前证据：CASA-v1 E002 中 raw fixed-batch drift projection 能把 `drift_pred_after` 压到预算内，但 tau=16 projection-on arms 明显负向；projection-off control 同代码健康。
+
+应对：CASA-v2 不再把普通 behavior-current drift 增长直接判为 harmful。只对已经越过 sequence-level IS boundary 的 violation growth 构造 `V_B` 和 `d_B`；in-bound sequence 不参与 projection。
+
+## FM016：CASA-v2 sequence IS boundary 语义不成立
+
+症状：`z_i=sum_t(log pi_theta - log pi_b)`、boundary violation rate 或 `V_B` 看似有数值，但 behavior log-prob 并不对应实际生成该 response 的 behavior sampling distribution，或 response mask / EOS / temperature / top-p / top-k / grammar constraint 语义不一致。
+
+风险：CASA-v2 的 sequence-level IS ratio 失去 off-policy correction 含义，boundary diagnostic 和 projection 都无法解释。
+
+应对：E001/E002 patch review 必须检查 behavior `rollout_log_probs` 来源、current log-prob 来源、response mask、EOS 处理、FP32 accumulation、采样后处理语义和 sequence boundary `[ell, u]` 的来源。若 base system 没有 sequence-level IS boundary，必须在计划和日志中显式记录新增 boundary 的定义，不得伪装成已有 controller。
